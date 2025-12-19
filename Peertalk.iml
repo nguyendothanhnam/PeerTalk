@@ -27,5 +27,14 @@
         <jarDirectory url="file://$MODULE_DIR$/../../../Download/openjfx-17.0.18-ea+1_windows-x64_bin-sdk/javafx-sdk-17.0.18/lib" recursive="false" />
       </library>
     </orderEntry>
+    <orderEntry type="module-library" exported="">
+      <library>
+        <CLASSES>
+          <root url="jar://$MODULE_DIR$/../../../Download/mysql-connector-j-9.4.0/mysql-connector-j-9.4.0/mysql-connector-j-9.4.0.jar!/" />
+        </CLASSES>
+        <JAVADOC />
+        <SOURCES />
+      </library>
+    </orderEntry>
   </component>
 </module>

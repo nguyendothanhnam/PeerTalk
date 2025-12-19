@@ -1,343 +1,291 @@
-package  com.p2p.controller;
+package com.p2p.controller;
 
-import  com.p2p.model.Message;
-import  com.p2p.model.Peer;
-import  com.p2p.service.MessageService;
-import  com.p2p.service.PeerDiscoveryService;
-import  com.p2p.service.VoiceCallService;
+import com.p2p.db.Database;
+import com.p2p.model.Message;
+import com.p2p.model.Peer;
+import com.p2p.service.MessageService;
+import com.p2p.service.PeerDiscoveryService;
+import com.p2p.service.VoiceCallService;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
-import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
-import javafx.stage.Stage;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Optional;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.HashSet;
+import java.util.Set;
 
-/**
- * Controller chính cho UI
- * Quản lý:
- * - Peer list
- * - Chat area (text messages)
- * - Voice call controls
- */
 public class MainController {
+
     @FXML private ListView<Peer> peerListView;
+    @FXML private ListView<String> friendListView;
+    @FXML private ListView<String> pendingListView;
+
     @FXML private VBox chatArea;
     @FXML private ScrollPane chatScrollPane;
     @FXML private TextField messageInput;
     @FXML private Button sendButton;
-    @FXML private Button callButton;
-    @FXML private Button hangupButton;
-    @FXML private Label callStatusLabel;
+    @FXML private Button addFriendButton;
+    @FXML private Button unfriendButton;
+    @FXML private TextField friendNameField;
+    @FXML private Label chatHeaderLabel;
     @FXML private Label localPeerLabel;
+
+    private Peer localPeer;
+    private Peer selectedPeer;
 
     private PeerDiscoveryService discoveryService;
     private MessageService messageService;
     private VoiceCallService voiceCallService;
-    private Peer localPeer;
-    private Stage stage;
 
-    /**
-     * Khởi tạo controller với các service
-     */
-    public void initialize(Stage stage, Peer localPeer,
-                           PeerDiscoveryService discoveryService,
-                           MessageService messageService,
-                           VoiceCallService voiceCallService) {
-        this.stage = stage;
-        this.localPeer = localPeer;
-        this.discoveryService = discoveryService;
-        this.messageService = messageService;
-        this.voiceCallService = voiceCallService;
+    private final Set<String> friends = new HashSet<>();
 
-        setupUI();
-        setupEventHandlers();
-        setupServiceCallbacks();
+    // --------------------------------------------------
+    @FXML
+    private void initialize() {
+
+        // auto scroll chat
+        chatArea.heightProperty().addListener(
+                (o, oldV, newV) -> chatScrollPane.setVvalue(1.0)
+        );
+
+        // chọn peer để chat riêng
+        peerListView.getSelectionModel()
+                .selectedItemProperty()
+                .addListener((obs, oldPeer, newPeer) -> {
+
+                    if (newPeer == null) return;
+
+                    if (!friends.contains(newPeer.getName())) {
+                        show("You are not friends with this peer");
+                        return;
+                    }
+
+                    selectedPeer = newPeer;
+                    chatHeaderLabel.setText("Chat with: " + newPeer.getName());
+                    chatArea.getChildren().clear();
+                });
+
+        // double click accept friend
+        pendingListView.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 2) {
+                String f = pendingListView.getSelectionModel().getSelectedItem();
+                if (f != null) acceptFriend(f);
+            }
+        });
     }
 
-    /**
-     * Thiết lập UI ban đầu
-     */
-    private void setupUI() {
-        // Hiển thị thông tin local peer
-        localPeerLabel.setText("You: " + localPeer.getName() +
-                " (" + localPeer.getAddress().getHostAddress() + ")");
+    // --------------------------------------------------
+    public void setContext(Peer localPeer,
+                           PeerDiscoveryService discovery,
+                           MessageService messageService,
+                           VoiceCallService callService) {
 
-        // Bind peer list
+        this.localPeer = localPeer;
+        this.discoveryService = discovery;
+        this.messageService = messageService;
+        this.voiceCallService = callService;
+
+        localPeerLabel.setText("You: " + localPeer.getName());
         peerListView.setItems(discoveryService.getPeers());
 
-        // Custom cell factory cho peer list
-        peerListView.setCellFactory(lv -> new ListCell<Peer>() {
-            @Override
-            protected void updateItem(Peer peer, boolean empty) {
-                super.updateItem(peer, empty);
-                if (empty || peer == null) {
-                    setText(null);
-                    setGraphic(null);
-                } else {
-                    VBox box = new VBox(2);
-                    Label nameLabel = new Label(peer.getName());
-                    nameLabel.setFont(Font.font("System", FontWeight.BOLD, 14));
-                    Label ipLabel = new Label(peer.getAddress().getHostAddress());
-                    ipLabel.setFont(Font.font("System", 11));
-                    ipLabel.setTextFill(Color.GRAY);
-                    box.getChildren().addAll(nameLabel, ipLabel);
-                    setGraphic(box);
+        setupCallbacks();
+        loadFriendsFromDB();
+
+        addFriendButton.setOnAction(e -> sendFriendRequest());
+        unfriendButton.setOnAction(e -> unfriend());
+        sendButton.setOnAction(e -> sendMessage());
+    }
+
+    // --------------------------------------------------
+    // CALLBACKS
+    // --------------------------------------------------
+    private void setupCallbacks() {
+
+        messageService.setOnMessageReceived(msg -> {
+
+            switch (msg.getType()) {
+
+                case FRIEND_REQUEST -> handleFriendRequest(msg);
+
+                case FRIEND_ACCEPT -> addFriend(msg.getFromName());
+
+                case UNFRIEND -> handleUnfriend(msg);
+
+                case TEXT -> {
+                    if (selectedPeer != null &&
+                            (msg.getFromName().equals(selectedPeer.getName())
+                                    || msg.getFromName().equals(localPeer.getName()))) {
+
+                        displayMessage(msg);
+                    }
                 }
             }
         });
-
-        // Voice call controls
-        hangupButton.setDisable(true);
-        callStatusLabel.setText("Ready");
-
-        // Auto-scroll chat area
-        chatArea.heightProperty().addListener((obs, oldVal, newVal) -> {
-            chatScrollPane.setVvalue(1.0);
-        });
     }
 
-    /**
-     * Thiết lập event handlers cho UI components
-     */
-    private void setupEventHandlers() {
-        // Send message khi nhấn button hoặc Enter
-        sendButton.setOnAction(e -> sendMessage());
-        messageInput.setOnAction(e -> sendMessage());
-
-        // Call button
-        callButton.setOnAction(e -> initiateCall());
-
-        // Hangup button
-        hangupButton.setOnAction(e -> endCall());
-
-        // Enable/disable call button theo selection
-        peerListView.getSelectionModel().selectedItemProperty()
-                .addListener((obs, oldVal, newVal) -> {
-                    callButton.setDisable(newVal == null || voiceCallService.isInCall());
-                });
-    }
-
-    /**
-     * Thiết lập callbacks từ services
-     */
-    private void setupServiceCallbacks() {
-        // Callback khi nhận tin nhắn text
-        messageService.setOnMessageReceived(this::displayMessage);
-
-        // Callback khi có signal voice call
-        voiceCallService.setOnSignalReceived(this::handleVoiceSignal);
-
-        // Callback khi trạng thái call thay đổi
-        voiceCallService.setOnCallStateChanged(this::handleCallStateChanged);
-    }
-
-    /**
-     * Gửi tin nhắn text
-     */
+    // --------------------------------------------------
+    // CHAT
+    // --------------------------------------------------
     private void sendMessage() {
-        String content = messageInput.getText().trim();
-        if (content.isEmpty()) return;
 
-        messageService.sendTextMessage(content);
-        messageInput.clear();
-    }
-
-    /**
-     * Hiển thị tin nhắn trong chat area
-     */
-    private void displayMessage(Message message) {
-        // Tạo message bubble
-        VBox messageBubble = createMessageBubble(message);
-        chatArea.getChildren().add(messageBubble);
-    }
-
-    /**
-     * Tạo message bubble
-     */
-    private VBox createMessageBubble(Message message) {
-        VBox bubble = new VBox(5);
-        bubble.setPadding(new Insets(8, 12, 8, 12));
-        bubble.setMaxWidth(400);
-
-        // Kiểm tra nếu là tin nhắn của mình
-        boolean isMyMessage = message.getFrom().equals(localPeer.getId());
-
-        // Header: tên + thời gian
-        HBox header = new HBox(10);
-        Label nameLabel = new Label(message.getFromName());
-        nameLabel.setFont(Font.font("System", FontWeight.BOLD, 12));
-
-        Label timeLabel = new Label(formatTime(message.getTimestamp()));
-        timeLabel.setFont(Font.font("System", 10));
-        timeLabel.setTextFill(Color.GRAY);
-
-        header.getChildren().addAll(nameLabel, timeLabel);
-
-        // Content
-        Label contentLabel = new Label(message.getContent());
-        contentLabel.setWrapText(true);
-        contentLabel.setFont(Font.font("System", 13));
-
-        bubble.getChildren().addAll(header, contentLabel);
-
-        // Style theo người gửi
-        if (isMyMessage) {
-            bubble.setStyle("-fx-background-color: #DCF8C6; -fx-background-radius: 10;");
-            bubble.setAlignment(Pos.CENTER_RIGHT);
-            VBox.setMargin(bubble, new Insets(5, 10, 5, 100));
-        } else {
-            bubble.setStyle("-fx-background-color: #FFFFFF; -fx-background-radius: 10; " +
-                    "-fx-border-color: #E0E0E0; -fx-border-radius: 10;");
-            bubble.setAlignment(Pos.CENTER_LEFT);
-            VBox.setMargin(bubble, new Insets(5, 100, 5, 10));
-        }
-
-        return bubble;
-    }
-
-    /**
-     * Format timestamp
-     */
-    private String formatTime(String isoTime) {
-        try {
-            LocalDateTime time = LocalDateTime.parse(isoTime);
-            return time.format(DateTimeFormatter.ofPattern("HH:mm:ss"));
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    /**
-     * Bắt đầu cuộc gọi
-     */
-    private void initiateCall() {
-        Peer selectedPeer = peerListView.getSelectionModel().getSelectedItem();
         if (selectedPeer == null) {
-            showAlert("No Peer Selected", "Please select a peer to call.");
+            show("Please select a peer to chat");
             return;
         }
 
-        voiceCallService.startCall(selectedPeer);
-        callStatusLabel.setText("Calling " + selectedPeer.getName() + "...");
-        callButton.setDisable(true);
+        String text = messageInput.getText().trim();
+        if (text.isEmpty()) return;
+
+        messageService.sendPrivateText(text, selectedPeer);
+
+        // hiển thị ngay tin của mình
+        displayMessage(new Message(
+                Message.Type.TEXT,
+                localPeer.getId(),
+                localPeer.getName(),
+                text
+        ));
+
+        messageInput.clear();
     }
 
-    /**
-     * Kết thúc cuộc gọi
-     */
-    private void endCall() {
-        voiceCallService.endCall();
-        callStatusLabel.setText("Ready");
-        hangupButton.setDisable(true);
-        callButton.setDisable(false);
+    private void displayMessage(Message msg) {
+
+        boolean mine = msg.getFromName().equals(localPeer.getName());
+
+        HBox box = new HBox();
+        box.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+        box.setPadding(new Insets(5));
+
+        Label bubble = new Label(msg.getContent());
+        bubble.setPadding(new Insets(8));
+        bubble.setStyle(mine
+                ? "-fx-background-color:#DCF8C6; -fx-background-radius:10"
+                : "-fx-background-color:white; -fx-background-radius:10");
+
+        box.getChildren().add(bubble);
+        chatArea.getChildren().add(box);
     }
 
-    /**
-     * Xử lý voice signal (CALL_REQUEST, ACCEPT, REJECT, END)
-     */
-    private void handleVoiceSignal(Message signal) {
-        switch (signal.getType()) {
-            case CALL_REQUEST:
-                handleIncomingCall(signal);
-                break;
+    // --------------------------------------------------
+    // FRIEND SYSTEM
+    // --------------------------------------------------
+    private void sendFriendRequest() {
 
-            case CALL_ACCEPT:
-                // Peer chấp nhận cuộc gọi của mình
-                Peer acceptedPeer = findPeerById(signal.getFrom());
-                if (acceptedPeer != null) {
-                    voiceCallService.handleCallAccepted(acceptedPeer);
-                }
-                break;
+        Peer target = findPeerByName(friendNameField.getText().trim());
+        if (target == null) {
+            show("Not online");
+            return;
+        }
 
-            case CALL_REJECT:
-                showAlert("Call Rejected",
-                        signal.getFromName() + " rejected your call.");
-                callStatusLabel.setText("Ready");
-                callButton.setDisable(false);
-                break;
+        Message req = Message.friendRequest(localPeer, target);
+        messageService.sendSignalMessage(req, target);
+        show("Friend request sent");
+    }
 
-            case CALL_END:
-                showAlert("Call Ended",
-                        signal.getFromName() + " ended the call.");
-                endCall();
-                break;
+    private void handleFriendRequest(Message msg) {
+        String from = msg.getFromName();
+        if (!pendingListView.getItems().contains(from)) {
+            pendingListView.getItems().add(from);
         }
     }
 
-    /**
-     * Xử lý cuộc gọi đến
-     */
-    private void handleIncomingCall(Message callRequest) {
-        Peer caller = findPeerById(callRequest.getFrom());
-        if (caller == null) return;
+    private void acceptFriend(String friendName) {
 
-        // Hiển thị dialog
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.setTitle("Incoming Call");
-        alert.setHeaderText(caller.getName() + " is calling...");
-        alert.setContentText("Do you want to answer?");
+        addFriend(friendName);
+        pendingListView.getItems().remove(friendName);
 
-        ButtonType answerButton = new ButtonType("Answer");
-        ButtonType rejectButton = new ButtonType("Reject", ButtonBar.ButtonData.CANCEL_CLOSE);
-        alert.getButtonTypes().setAll(answerButton, rejectButton);
-
-        Optional<ButtonType> result = alert.showAndWait();
-
-        if (result.isPresent() && result.get() == answerButton) {
-            voiceCallService.acceptCall(callRequest, caller);
-        } else {
-            voiceCallService.rejectCall(callRequest, caller);
+        Peer target = findPeerByName(friendName);
+        if (target != null) {
+            Message accept = Message.friendAccept(localPeer, target);
+            messageService.sendSignalMessage(accept, target);
         }
     }
 
-    /**
-     * Xử lý thay đổi trạng thái cuộc gọi
-     */
-    private void handleCallStateChanged(Peer peer, Message.Type type) {
-        switch (type) {
-            case CALL_REQUEST:
-                callStatusLabel.setText("Calling " + peer.getName() + "...");
-                break;
+    private void unfriend() {
 
-            case CALL_ACCEPT:
-                callStatusLabel.setText("Connected with " + peer.getName());
-                callButton.setDisable(true);
-                hangupButton.setDisable(false);
-                break;
+        String f = friendListView.getSelectionModel().getSelectedItem();
+        if (f == null) return;
 
-            case CALL_END:
-                callStatusLabel.setText("Ready");
-                callButton.setDisable(false);
-                hangupButton.setDisable(true);
-                break;
+        friends.remove(f);
+        friendListView.getItems().remove(f);
+        removeFriendFromDB(f);
+
+        if (selectedPeer != null && selectedPeer.getName().equals(f)) {
+            selectedPeer = null;
+            chatArea.getChildren().clear();
+            chatHeaderLabel.setText("No chat selected");
+        }
+
+        Peer target = findPeerByName(f);
+        if (target != null) {
+            Message msg = Message.unfriend(localPeer, target);
+            messageService.sendSignalMessage(msg, target);
         }
     }
 
-    /**
-     * Tìm peer theo ID
-     */
-    private Peer findPeerById(String peerId) {
+    private void handleUnfriend(Message msg) {
+        friends.remove(msg.getFromName());
+        friendListView.getItems().remove(msg.getFromName());
+        removeFriendFromDB(msg.getFromName());
+    }
+
+    private void addFriend(String name) {
+        if (friends.add(name)) {
+            friendListView.getItems().add(name);
+            saveFriendToDB(name);
+        }
+    }
+
+    // --------------------------------------------------
+    // DB + HELPERS
+    // --------------------------------------------------
+    private Peer findPeerByName(String name) {
         return discoveryService.getPeers().stream()
-                .filter(p -> p.getId().equals(peerId))
-                .findFirst()
-                .orElse(null);
+                .filter(p -> p.getName().equals(name))
+                .findFirst().orElse(null);
     }
 
-    /**
-     * Hiển thị alert dialog
-     */
-    private void showAlert(String title, String content) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle(title);
-        alert.setHeaderText(null);
-        alert.setContentText(content);
-        alert.showAndWait();
+    private void saveFriendToDB(String name) {
+        try (Connection c = Database.getConnection()) {
+            PreparedStatement ps =
+                    c.prepareStatement(
+                            "INSERT IGNORE INTO friends(owner, friend) VALUES (?,?)");
+            ps.setString(1, localPeer.getName());
+            ps.setString(2, name);
+            ps.executeUpdate();
+        } catch (Exception ignored) {}
+    }
+
+    private void removeFriendFromDB(String name) {
+        try (Connection c = Database.getConnection()) {
+            PreparedStatement ps =
+                    c.prepareStatement(
+                            "DELETE FROM friends WHERE owner=? AND friend=?");
+            ps.setString(1, localPeer.getName());
+            ps.setString(2, name);
+            ps.executeUpdate();
+        } catch (Exception ignored) {}
+    }
+
+    private void loadFriendsFromDB() {
+        try (Connection c = Database.getConnection()) {
+            PreparedStatement ps =
+                    c.prepareStatement(
+                            "SELECT friend FROM friends WHERE owner=?");
+            ps.setString(1, localPeer.getName());
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) addFriend(rs.getString(1));
+        } catch (Exception ignored) {}
+    }
+
+    private void show(String m) {
+        Alert a = new Alert(Alert.AlertType.INFORMATION, m);
+        a.showAndWait();
     }
 }

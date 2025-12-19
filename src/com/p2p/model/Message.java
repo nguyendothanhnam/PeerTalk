@@ -20,7 +20,12 @@ public class Message {
         CALL_REQUEST,   // Yêu cầu gọi voice
         CALL_ACCEPT,    // Chấp nhận cuộc gọi
         CALL_REJECT,    // Từ chối cuộc gọi
-        CALL_END        // Kết thúc cuộc gọi
+        CALL_END,        // Kết thúc cuộc gọi
+
+        FRIEND_REQUEST,
+        FRIEND_ACCEPT,
+        UNFRIEND,
+        FRIEND_REJECT
     }
 
     private Type type;
@@ -31,6 +36,7 @@ public class Message {
     private String timestamp;   // Thời gian gửi
     private int textPort;       // Port text của sender
     private int voicePort;      // Port voice của sender
+    private int signalPort;
 
     public Message() {
         this.timestamp = LocalDateTime.now().format(
@@ -50,6 +56,47 @@ public class Message {
         this.content = content;
     }
 
+    public int getSignalPort() {
+        return signalPort;
+    }
+
+    public void setSignalPort(int signalPort) {
+        this.signalPort = signalPort;
+    }
+
+
+    // ============================
+    // FACTORY METHODS FRIEND
+    // ============================
+
+    public static Message friendRequest(Peer from, Peer target) {
+        Message m = new Message(Type.FRIEND_REQUEST, from.getId(), from.getName());
+        m.setTarget(target.getId());
+        m.setSignalPort(from.getSignalPort());
+        return m;
+    }
+
+
+    public static Message friendAccept(Peer from, Peer target) {
+        Message m = new Message(Type.FRIEND_ACCEPT, from.getId(), from.getName());
+        m.setTarget(target.getId());
+        return m;
+    }
+
+    public static Message unfriend(Peer from, Peer target) {
+        Message msg = new Message(
+                Type.UNFRIEND,
+                from.getId(),
+                from.getName(),
+                from.getName() + " unfriended you"
+        );
+        msg.setTarget(target.getId());
+        return msg;
+    }
+
+    public boolean isPrivate() {
+        return target != null;
+    }
     // Getters and Setters
     public Type getType() {
         return type;

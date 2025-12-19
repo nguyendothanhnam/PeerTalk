@@ -6,100 +6,114 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Model đại diện cho một Peer trong mạng P2P
- * Mỗi peer có:
- * - ID duy nhất
- * - Tên hiển thị
- * - Địa chỉ IP
- * - Port cho text chat và voice call
- * - Timestamp của lần "heartbeat" cuối cùng
+ * Peer model đại diện cho 1 node trong P2P network.
+ * Dùng cho:
+ * - Peer Discovery
+ * - Chat 1-1
+ * - Voice Call
  */
 public class Peer {
-    private String id;              // UUID duy nhất của peer
-    private String name;            // Tên hiển thị
-    private InetAddress address;    // IP address
-    private int textPort;           // Port nhận tin nhắn text
-    private int voicePort;          // Port nhận audio stream
-    private LocalDateTime lastSeen; // Thời điểm nhận heartbeat cuối
 
+    // ----------------------------------------------------------
+    // Fields
+    // ----------------------------------------------------------
+    private String id;                 // UUID duy nhất
+    private String name;               // username hiển thị
+    private InetAddress address;       // IP LAN
+
+    private int textPort;              // chat text
+    private int voicePort;             // voice call
+    private int signalPort;            // signal (call / friend)
+
+    private LocalDateTime lastSeen;    // heartbeat timestamp
+
+    // ----------------------------------------------------------
+    // Constructor mặc định (BẮT BUỘC)
+    // ----------------------------------------------------------
     public Peer() {
         this.id = UUID.randomUUID().toString();
         this.lastSeen = LocalDateTime.now();
     }
 
-    public Peer(String name, InetAddress address, int textPort, int voicePort) {
+    // ----------------------------------------------------------
+    // Constructor FULL
+    // ----------------------------------------------------------
+    public Peer(String name,
+                InetAddress address,
+                int textPort,
+                int voicePort,
+                int signalPort) {
+
         this();
         this.name = name;
         this.address = address;
         this.textPort = textPort;
         this.voicePort = voicePort;
+        this.signalPort = signalPort;
     }
 
-    // Cập nhật timestamp khi nhận được heartbeat
+    // ----------------------------------------------------------
+    // Constructor dùng cho Peer Discovery
+    // ----------------------------------------------------------
+    public Peer(String name,
+                InetAddress address,
+                int textPort,
+                int voicePort) {
+
+        this(name, address, textPort, voicePort, -1);
+    }
+
+    // ----------------------------------------------------------
+    // Heartbeat
+    // ----------------------------------------------------------
     public void updateLastSeen() {
         this.lastSeen = LocalDateTime.now();
     }
 
-    // Kiểm tra peer còn sống hay không (timeout 10 giây)
     public boolean isAlive() {
         return LocalDateTime.now().minusSeconds(10).isBefore(lastSeen);
     }
 
-    // Getters and Setters
-    public String getId() {
-        return id;
-    }
+    // ----------------------------------------------------------
+    // Getters / Setters
+    // ----------------------------------------------------------
+    public String getId() { return id; }
 
+    // ⚠️ Discovery cần set ID từ packet
     public void setId(String id) {
-        this.id = id;
+        if (id != null && !id.isBlank()) {
+            this.id = id;
+        }
     }
 
-    public String getName() {
-        return name;
-    }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
 
-    public void setName(String name) {
-        this.name = name;
-    }
+    public InetAddress getAddress() { return address; }
+    public void setAddress(InetAddress address) { this.address = address; }
 
-    public InetAddress getAddress() {
-        return address;
-    }
+    public int getTextPort() { return textPort; }
+    public void setTextPort(int textPort) { this.textPort = textPort; }
 
-    public void setAddress(InetAddress address) {
-        this.address = address;
-    }
+    public int getVoicePort() { return voicePort; }
+    public void setVoicePort(int voicePort) { this.voicePort = voicePort; }
 
-    public int getTextPort() {
-        return textPort;
-    }
+    public int getSignalPort() { return signalPort; }
+    public void setSignalPort(int signalPort) { this.signalPort = signalPort; }
 
-    public void setTextPort(int textPort) {
-        this.textPort = textPort;
-    }
+    public LocalDateTime getLastSeen() { return lastSeen; }
+    public void setLastSeen(LocalDateTime lastSeen) { this.lastSeen = lastSeen; }
 
-    public int getVoicePort() {
-        return voicePort;
-    }
-
-    public void setVoicePort(int voicePort) {
-        this.voicePort = voicePort;
-    }
-
-    public LocalDateTime getLastSeen() {
-        return lastSeen;
-    }
-
-    public void setLastSeen(LocalDateTime lastSeen) {
-        this.lastSeen = lastSeen;
-    }
-
+    // ----------------------------------------------------------
+    // equals & hashCode
+    // 👉 So sánh theo ID để tránh trùng peer
+    // ----------------------------------------------------------
     @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        Peer peer = (Peer) o;
-        return Objects.equals(id, peer.id);
+    public boolean equals(Object obj) {
+        if (this == obj) return true;
+        if (!(obj instanceof Peer)) return false;
+        Peer other = (Peer) obj;
+        return Objects.equals(this.id, other.id);
     }
 
     @Override
@@ -107,8 +121,20 @@ public class Peer {
         return Objects.hash(id);
     }
 
+    // ----------------------------------------------------------
+    // UI display (ListView)
+    // ----------------------------------------------------------
     @Override
     public String toString() {
-        return name + " (" + address.getHostAddress() + ")";
+
+        String displayName = (name != null && !name.isBlank())
+                ? name
+                : "Unknown";
+
+        String ip = (address != null)
+                ? address.getHostAddress()
+                : "N/A";
+
+        return displayName + " (" + ip + ")";
     }
 }

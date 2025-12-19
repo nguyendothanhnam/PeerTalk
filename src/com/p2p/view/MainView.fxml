@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.control.*?>
+<?import javafx.geometry.*?>
+<?import javafx.scene.text.*?>
+
+<BorderPane xmlns="http://javafx.com/javafx"
+            xmlns:fx="http://javafx.com/fxml"
+            fx:controller="com.p2p.controller.MainController"
+            prefHeight="700" prefWidth="1000">
+
+    <left>
+        <VBox spacing="10" prefWidth="280" style="-fx-background-color: #2f3136;">
+            <children>
+
+                <Label fx:id="localPeerLabel"
+                       text="You: Unknown"
+                       style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;">
+                    <padding>
+                        <Insets top="15" right="10" bottom="5" left="15"/>
+                    </padding>
+                </Label>
+
+                <Separator style="-fx-border-color: #4f545c;"/>
+
+                <VBox spacing="8">
+                    <padding>
+                        <Insets top="0" right="10" bottom="0" left="10"/>
+                    </padding>
+                    <children>
+
+                        <Label text="Direct Messages"
+                               style="-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #b9bbbe;"/>
+
+                        <HBox spacing="5" alignment="CENTER_LEFT">
+                            <children>
+                                <TextField fx:id="friendNameField"
+                                           promptText="Add by username..."
+                                           HBox.hgrow="ALWAYS"
+                                           style="-fx-font-size: 13px; -fx-background-color: #40444b; -fx-text-fill: #FFFFFF; -fx-prompt-text-fill: #b9bbbe; -fx-control-inner-background: #40444b; -fx-border-radius: 4; -fx-background-radius: 4;"/>
+
+                                <Button fx:id="addFriendButton"
+                                        text="Add"
+                                        style="-fx-background-color:#5865f2; -fx-text-fill:white; -fx-font-weight: bold; -fx-padding: 5 10 5 10; -fx-font-size: 13px;"/>
+                            </children>
+                        </HBox>
+
+                        <Separator style="-fx-border-color: #4f545c; -fx-padding: 5 0 0 0;"/>
+
+                        <Label text="Friends"
+                               style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;"/>
+
+                        <ListView fx:id="friendListView"
+                                  prefHeight="120"
+                                  style="-fx-background-color: #2f3136; -fx-border-color: transparent; -fx-selection-bar: #5865f2; -fx-text-fill: #FFFFFF;"/>
+
+                        <Separator style="-fx-border-color: #4f545c;"/>
+                        <Button fx:id="unfriendButton"
+                                text="❌ Unfriend"
+                                prefWidth="200"
+                                style="-fx-background-color:#F44336; -fx-text-fill:white;"/>
+
+                        <Label text="Pending Requests"
+                               style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;"/>
+
+                        <ListView fx:id="pendingListView"
+                                  prefHeight="80"
+                                  style="-fx-background-color: #2f3136; -fx-border-color: transparent; -fx-selection-bar: #5865f2; -fx-text-fill: #FFFFFF;"/>
+
+                    </children>
+                </VBox>
+
+                <Separator style="-fx-border-color: #4f545c;"/>
+
+                <Label text="Online Peers"
+                       style="-fx-font-weight:bold; -fx-text-fill: #b9bbbe; -fx-padding:5 0 0 15; -fx-font-size: 14px;"/>
+
+                <ListView fx:id="peerListView"
+                          VBox.vgrow="ALWAYS"
+                          prefHeight="150"
+                          style="-fx-background-color: #2f3136; -fx-border-color: transparent; -fx-selection-bar: #5865f2; -fx-text-fill: #FFFFFF;"/>
+
+                <VBox alignment="CENTER" spacing="8" style="-fx-background-color: #202225;">
+                    <padding>
+                        <Insets top="10" right="10" bottom="10" left="10"/>
+                    </padding>
+                    <children>
+                        <Label fx:id="callStatusLabel"
+                               text="Ready to connect"
+                               style="-fx-font-size: 12px; -fx-text-fill: #b9bbbe;"/>
+
+                        <HBox spacing="10" alignment="CENTER">
+                            <children>
+                                <Button fx:id="callButton"
+                                        text="📞 Call Peer"
+                                        prefWidth="120"
+                                        style="-fx-background-color: #43b581; -fx-text-fill: white; -fx-font-weight: bold;"/>
+
+                                <Button fx:id="hangupButton"
+                                        text="📴 End Call"
+                                        prefWidth="120"
+                                        disable="true"
+                                        style="-fx-background-color: #f04747; -fx-text-fill: white; -fx-font-weight: bold;"/>
+                            </children>
+                        </HBox>
+
+                    </children>
+                </VBox>
+
+            </children>
+        </VBox>
+    </left>
+
+
+    <center>
+        <BorderPane style="-fx-background-color: #36393f;">
+
+            <top>
+                <Label fx:id="chatHeaderLabel"
+                       text="# general-chat"
+                       style="-fx-background-color: #36393f; -fx-text-fill: white; -fx-font-size: 22px; -fx-font-weight: bold; -fx-border-color: #2f3136; -fx-border-width: 0 0 1 0;">
+                    <padding>
+                        <Insets top="15" right="15" bottom="15" left="15"/>
+                    </padding>
+                </Label>
+            </top>
+
+            <center>
+                <ScrollPane fx:id="chatScrollPane"
+                            fitToWidth="true"
+                            style="-fx-background-color: #36393f; -fx-border-color: transparent;">
+                    <content>
+                        <VBox fx:id="chatArea"
+                              spacing="10"
+                              prefWidth="700"
+                              style="-fx-background-color: #36393f;">
+                            <padding>
+                                <Insets top="15" right="15" bottom="15" left="15"/>
+                            </padding>
+                        </VBox>
+                    </content>
+                </ScrollPane>
+            </center>
+
+            <bottom>
+                <HBox spacing="10" style="-fx-background-color: #36393f;">
+                    <padding>
+                        <Insets top="10" right="15" bottom="15" left="15"/>
+                    </padding>
+                    <children>
+
+                        <TextField fx:id="messageInput"
+                                   promptText="Message # general-chat..."
+                                   HBox.hgrow="ALWAYS"
+                                   style="-fx-font-size: 14px; -fx-background-color: #40444b; -fx-text-fill: #FFFFFF; -fx-prompt-text-fill: #b9bbbe; -fx-control-inner-background: #40444b; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 10;"/>
+
+                        <Button fx:id="sendButton"
+                                text="Send"
+                                prefWidth="80"
+                                style="-fx-background-color: #5865f2; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 8;"/>
+
+                    </children>
+                </HBox>
+            </bottom>
+
+        </BorderPane>
+    </center>
+
+</BorderPane>
