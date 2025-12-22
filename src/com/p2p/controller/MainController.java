@@ -435,6 +435,10 @@ public class MainController {
         });
         menu.getItems().add(reply);
 
+        MenuItem forward = new MenuItem("Chuyển tiếp");
+        forward.setOnAction(e -> openForwardDialog(msg));
+        menu.getItems().add(forward);
+
         if (mine) {
             MenuItem recall = new MenuItem("Thu hồi");
             recall.setOnAction(e -> recallMessage(msg));
@@ -444,6 +448,134 @@ public class MainController {
         node.setOnContextMenuRequested((ContextMenuEvent e) -> {
             menu.show(node, e.getScreenX(), e.getScreenY());
         });
+    }
+    private void openForwardDialog(Message msg) {
+
+        Dialog<Peer> dialog = new Dialog<>();
+        dialog.setTitle("Chuyển tiếp tin nhắn");
+
+        ButtonType sendBtn = new ButtonType("Gửi", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(sendBtn, ButtonType.CANCEL);
+
+        ListView<Peer> list = new ListView<>();
+
+        // 🔥 CHỈ LẤY PEER ONLINE
+        List<Peer> onlinePeers = discoveryService.getPeers().stream()
+                .filter(p -> p.getAddress() != null)
+                .toList();
+
+        list.getItems().addAll(onlinePeers);
+
+        list.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(Peer p, boolean empty) {
+                super.updateItem(p, empty);
+                setText(empty || p == null ? null : p.getName());
+            }
+        });
+
+        dialog.getDialogPane().setContent(list);
+
+        dialog.setResultConverter(bt -> {
+            if (bt == sendBtn) return list.getSelectionModel().getSelectedItem();
+            return null;
+        });
+
+        dialog.showAndWait().ifPresent(target -> {
+            if (target != null) {
+                sendForwardMessage(msg, target);
+            }
+        });
+    }
+
+//    private void sendForwardMessage(Message original, Peer target) {
+//
+//        if (target.getAddress() == null) {
+//            showAlert("Không thể gửi", "Người nhận đang offline");
+//            return;
+//        }
+//
+//        Message fwd = new Message(
+//                Message.Type.FORWARD,
+//                localPeer.getId(),
+//                localPeer.getName(),
+//                original.getContent()
+//        );
+//
+//        fwd.setForwardFrom(original.getFromName());
+//
+//        messageService.sendPrivateMessage(fwd, target);
+//
+//        // ===== LOCAL UI =====
+//        Conversation c = conversations.computeIfAbsent(
+//                target.getId(),
+//                id -> new Conversation(target)
+//        );
+//
+//        c.addMessage(fwd);
+//        openConversation(c);
+//    }
+private void sendForwardMessage(Message original, Peer target) {
+
+    if (target.getAddress() == null) {
+        showAlert("Không thể gửi", "Người nhận đang offline");
+        return;
+    }
+
+    Message fwd = new Message(
+            Message.Type.FORWARD,
+            localPeer.getId(),
+            localPeer.getName(),
+            original.getContent()
+    );
+    fwd.setForwardFrom(original.getFromName());
+
+    // ===== SEND NETWORK =====
+    messageService.sendPrivateMessage(fwd, target);
+
+    // ===== LẤY CONVERSATION ĐÚNG =====
+    Conversation targetConv = conversations.computeIfAbsent(
+            target.getId(),
+            id -> {
+                Conversation nc = new Conversation(target);
+                conversationListView.getItems().add(nc);
+                return nc;
+            }
+    );
+
+    targetConv.addMessage(fwd);
+
+    // 🔥 CHỈ HIỂN THỊ NẾU ĐANG MỞ CHAT ĐÓ
+    if (selectedConversation == targetConv) {
+        displayMessage(fwd, true);
+    }
+
+    conversationListView.refresh();
+}
+
+    private void forwardMessage(Message original, Conversation target) {
+
+        Message m = new Message(
+                Message.Type.FORWARD,
+                localPeer.getId(),
+                localPeer.getName(),
+                original.getContent()
+        );
+
+        m.setForwardFrom(original.getFromName());
+        m.setOriginalContent(original.getContent());
+
+        if (target.isGroup()) {
+            sendGroup(m.getOriginalContent());
+        } else {
+            Peer p = findPeerById(target.getId());
+            messageService.sendPrivateMessage(m, p);
+        }
+
+        target.addMessage(m);
+        if (target == selectedConversation) {
+            displayMessage(m, true);
+        }
     }
 
     // ================= EMOJI =================
@@ -933,16 +1065,16 @@ public class MainController {
     // ================= DISPLAY =================
     private void displayMessage(Message msg, boolean mine) {
 
-        // ================= RECALL (ÁP DỤNG CHO MỌI TYPE) =================
+        // ================= RECALL =================
         if (msg.isRecalled()) {
             Label recalled = new Label("🚫 Tin nhắn đã được thu hồi");
             recalled.setStyle("-fx-font-style: italic; -fx-text-fill:#888;");
 
-            HBox wrap = new HBox(recalled);
-            wrap.setAlignment(Pos.CENTER);
-            wrap.setPadding(new Insets(6));
+            HBox recalledWrap = new HBox(recalled);
+            recalledWrap.setAlignment(Pos.CENTER);
+            recalledWrap.setPadding(new Insets(6));
 
-            chatMessagesArea.getChildren().add(wrap);
+            chatMessagesArea.getChildren().add(recalledWrap);
             return;
         }
 
@@ -958,7 +1090,37 @@ public class MainController {
             return;
         }
 
-        VBox bubble = new VBox(2);
+        // ================= FORWARD =================
+        if (msg.getType() == Message.Type.FORWARD) {
+
+            VBox fwdBubble = new VBox(4);
+
+            Label fwdLabel = new Label("↪ Chuyển tiếp từ " + msg.getForwardFrom());
+            fwdLabel.setStyle("-fx-font-size:11; -fx-text-fill:#999;");
+
+            Label contentLabel = new Label(msg.getContent());
+            contentLabel.setWrapText(true);
+            contentLabel.setStyle("""
+            -fx-background-color:#f0f2f5;
+            -fx-padding:8 12;
+            -fx-background-radius:16;
+        """);
+
+            Label time = new Label(msg.getTimestamp());
+            time.setStyle("-fx-font-size:10; -fx-text-fill:#888;");
+
+            fwdBubble.getChildren().addAll(fwdLabel, contentLabel, time);
+
+            attachContextMenu(fwdBubble, msg, mine);
+
+            HBox wrap = new HBox(fwdBubble);
+            wrap.setAlignment(Pos.CENTER_LEFT);
+            wrap.setPadding(new Insets(4));
+
+            chatMessagesArea.getChildren().add(wrap);
+            return;
+        }
+
         String content = safe(msg.getContent());
 
         // ================= EMOJI =================
@@ -969,30 +1131,34 @@ public class MainController {
                     getClass().getResourceAsStream("/com/p2p/view/emoji/" + file);
 
             if (is != null) {
+                VBox emojiBubble = new VBox(2);
+
                 ImageView emoji = new ImageView(new Image(is));
                 emoji.setFitWidth(32);
                 emoji.setFitHeight(32);
 
-                bubble.getChildren().add(emoji);
-
                 Label time = new Label(msg.getTimestamp());
                 time.setStyle("-fx-font-size:10; -fx-text-fill:#888;");
-                bubble.getChildren().add(time);
 
-                HBox wrap = new HBox(bubble);
-                wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
-                wrap.setPadding(new Insets(4));
+                emojiBubble.getChildren().addAll(emoji, time);
 
-                attachContextMenu(bubble, msg, mine);
-                chatMessagesArea.getChildren().add(wrap);
+                attachContextMenu(emojiBubble, msg, mine);
+
+                HBox emojiWrap = new HBox(emojiBubble);
+                emojiWrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+                emojiWrap.setPadding(new Insets(4));
+
+                chatMessagesArea.getChildren().add(emojiWrap);
                 return;
             }
         }
 
         // ================= TEXT =================
-        Label text = new Label(mine ? content : msg.getFromName() + ": " + content);
-        text.setWrapText(true);
-        text.setStyle("""
+        VBox textBubble = new VBox(2);
+
+        Label textLabel = new Label(mine ? content : msg.getFromName() + ": " + content);
+        textLabel.setWrapText(true);
+        textLabel.setStyle("""
         -fx-background-color: %s;
         -fx-text-fill: %s;
         -fx-padding:8 12;
@@ -1005,24 +1171,25 @@ public class MainController {
         Label time = new Label(msg.getTimestamp());
         time.setStyle("-fx-font-size:10; -fx-text-fill:#888;");
 
-        bubble.getChildren().addAll(text, time);
+        textBubble.getChildren().addAll(textLabel, time);
 
         if (mine) {
             Label status = new Label(
                     msg.getStatus() == Message.Status.READ ? "✓✓ Read" : "✓ Sent"
             );
             status.setStyle("-fx-font-size:10; -fx-text-fill:#aaa;");
-            bubble.getChildren().add(status);
+            textBubble.getChildren().add(status);
         }
 
-        attachContextMenu(bubble, msg, mine);
+        attachContextMenu(textBubble, msg, mine);
 
-        HBox wrap = new HBox(bubble);
-        wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
-        wrap.setPadding(new Insets(4));
+        HBox textWrap = new HBox(textBubble);
+        textWrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+        textWrap.setPadding(new Insets(4));
 
-        chatMessagesArea.getChildren().add(wrap);
+        chatMessagesArea.getChildren().add(textWrap);
     }
+
 
     private String safe(String s) {
         return s == null ? "" : s;
@@ -1039,13 +1206,12 @@ public class MainController {
         recall.setReplyToMessageId(msg.getId());
         recall.setGroupId(msg.getGroupId());
         if (msg.getGroupId() == null) {
-            recall.setTarget(
+            String peerId =
                     msg.getFrom().equals(localPeer.getId())
-                            ? selectedConversation.getId()
-                            : msg.getFrom()
-            );
+                            ? msg.getTarget()
+                            : msg.getFrom();
+            recall.setTarget(peerId);
         }
-
 
         // ===== SEND =====
         if (msg.getGroupId() != null) {
@@ -1088,7 +1254,24 @@ public class MainController {
             case GROUP_DELETE -> handleGroupDelete(msg);
 
             case READ_RECEIPT -> handleReadReceipt(msg);
+            case GROUP_ADD_MEMBER -> handleGroupAddMember(msg);
+
         }
+    }
+
+    private void handleGroupAddMember(Message msg) {
+
+        Group g = GroupDAO.loadGroups(localPeer.getId())
+                .get(msg.getGroupId());
+
+        if (g == null) return;
+
+        Conversation c = new Conversation(g);
+        conversations.put(g.getId(), c);
+        conversationListView.getItems().add(c);
+
+        showNotification("Group",
+                "Bạn được thêm vào nhóm " + g.getName());
     }
 
     private void handleRecall(Message recall) {
@@ -1395,6 +1578,16 @@ public class MainController {
     @FXML
     private void showConversationInfo() {
         if (selectedConversation == null) return;
+        if (selectedConversation.isGroup()) {
+            ButtonType addMember = new ButtonType("➕ Add member");
+            a.getButtonTypes().add(0, addMember);
+
+            a.showAndWait().ifPresent(bt -> {
+                if (bt == addMember) {
+                    openAddMemberDialog(selectedConversation.getGroup());
+                }
+            });
+        }
 
         Alert a = new Alert(Alert.AlertType.CONFIRMATION);
         a.setHeaderText(selectedConversation.getName());
@@ -1414,6 +1607,38 @@ public class MainController {
         });
     }
 
+    private void openAddMemberDialog(Group g) {
+
+        List<Peer> candidates = friends.stream()
+                .map(this::findPeerById)
+                .filter(p -> !g.getMembers().contains(p.getId()))
+                .toList();
+
+        ChoiceDialog<Peer> dialog =
+                new ChoiceDialog<>(null, candidates);
+
+        dialog.setTitle("Add member");
+        dialog.setHeaderText("Add member to " + g.getName());
+
+        dialog.showAndWait().ifPresent(p -> {
+
+            g.getMembers().add(p.getId());
+            GroupDAO.saveMember(g.getId(), p.getId());
+
+            Message m = Message.groupAddMember(
+                    localPeer, g.getId(), g.getName(), p.getId()
+            );
+
+            for (String memberId : g.getMembers()) {
+                if (memberId.equals(localPeer.getId())) continue;
+                Peer peer = findPeerById(memberId);
+                if (peer != null && peer.getAddress() != null) {
+                    messageService.sendSignalMessage(m, peer);
+                }
+            }
+
+        });
+    }
 
     private void unfriend() {
         String id = selectedConversation.getId();

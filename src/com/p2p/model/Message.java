@@ -38,6 +38,7 @@ public class Message {
         GROUP_ACCEPT,
         GROUP_REJECT,
         GROUP_DELETE,     // 🔥 xóa nhóm (all out)
+        GROUP_ADD_MEMBER,
 
         // ----- MESSAGE CONTROL -----
         READ_RECEIPT,     // 🔥 đã đọc
@@ -48,7 +49,6 @@ public class Message {
         FILE_META,
         FILE_ACCEPT,
         FILE_REJECT
-
     }
 
     // ================= MESSAGE STATUS =================
@@ -91,6 +91,9 @@ public class Message {
     private String fileId;
     private int filePort;
 
+    private String forwardFrom;   // tên người gửi gốc
+    private String originalContent;
+
     // getters
     public String getFileId() { return fileId; }
     public int getFilePort() { return filePort; }
@@ -113,6 +116,21 @@ public class Message {
         m.content = "[FILE] " + fileName;
 
         return m;
+    }
+    public String getForwardFrom() {
+        return forwardFrom;
+    }
+
+    public void setForwardFrom(String forwardFrom) {
+        this.forwardFrom = forwardFrom;
+    }
+
+    public String getOriginalContent() {
+        return originalContent;
+    }
+
+    public void setOriginalContent(String originalContent) {
+        this.originalContent = originalContent;
     }
 
     // ================= FILE GETTERS =================
