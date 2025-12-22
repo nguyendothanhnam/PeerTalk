@@ -2,46 +2,91 @@ package com.p2p.model;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.UUID;
 
 /**
- * Model đại diện cho một tin nhắn trong hệ thống P2P
- * Có nhiều loại message:
- * - HEARTBEAT: Thông báo peer còn sống
- * - TEXT: Tin nhắn văn bản
- * - CALL_REQUEST: Yêu cầu gọi voice
- * - CALL_ACCEPT: Chấp nhận cuộc gọi
- * - CALL_REJECT: Từ chối cuộc gọi
- * - CALL_END: Kết thúc cuộc gọi
+ * Message model cho hệ thống P2P
+ * Hỗ trợ:
+ * - Private / Group chat
+ * - Friend system (Add / Unfriend)
+ * - Group system (Create / Delete)
+ * - Read receipt (Đã gửi / Đã đọc)
  */
 public class Message {
-    public enum Type {
-        HEARTBEAT,      // Gói tin heartbeat để duy trì kết nối
-        TEXT,           // Tin nhắn văn bản
-        CALL_REQUEST,   // Yêu cầu gọi voice
-        CALL_ACCEPT,    // Chấp nhận cuộc gọi
-        CALL_REJECT,    // Từ chối cuộc gọi
-        CALL_END,        // Kết thúc cuộc gọi
 
+    // ================= MESSAGE TYPE =================
+    public enum Type {
+
+        // ----- SYSTEM -----
+        HEARTBEAT,
+
+        // ----- CHAT -----
+        TEXT,
+        IMAGE,
+        FILE,
+        GROUP_TEXT,
+
+        // ----- FRIEND -----
         FRIEND_REQUEST,
         FRIEND_ACCEPT,
+        FRIEND_REJECT,
         UNFRIEND,
-        FRIEND_REJECT
+
+        // ----- GROUP -----
+        GROUP_CREATE,
+        GROUP_INVITE,
+        GROUP_ACCEPT,
+        GROUP_REJECT,
+        GROUP_DELETE,     // 🔥 xóa nhóm (all out)
+
+        // ----- MESSAGE CONTROL -----
+        READ_RECEIPT,     // 🔥 đã đọc
+        RECALL,
+        FORWARD
     }
 
+    // ================= MESSAGE STATUS =================
+    public enum Status {
+        SENT,       // đã gửi
+        DELIVERED,  // đã nhận
+        READ        // đã đọc
+    }
+
+    // ================= COMMON FIELDS =================
+    private String id;
     private Type type;
-    private String from;        // Peer ID người gửi
-    private String fromName;    // Tên người gửi
-    private String target;      // Peer ID người nhận (với call)
-    private String content;     // Nội dung tin nhắn
-    private String timestamp;   // Thời gian gửi
-    private int textPort;       // Port text của sender
-    private int voicePort;      // Port voice của sender
+    private Status status;
+
+    private String from;
+    private String fromName;
+    private String target;
+
+    private String content;
+    private String timestamp;
+
+    // ================= GROUP =================
+    private String groupId;
+    private String groupName;
+
+    // ================= FILE / IMAGE =================
+    private String fileName;
+    private long fileSize;
+    private String fileType;
+
+    // ================= REPLY / CONTROL =================
+    private String replyToMessageId;
+
+    // ================= PORT INFO =================
+    private int textPort;
+    private int voicePort;
     private int signalPort;
 
+    // ================= CONSTRUCTOR =================
     public Message() {
-        this.timestamp = LocalDateTime.now().format(
-                DateTimeFormatter.ISO_LOCAL_DATE_TIME
-        );
+        this.id = UUID.randomUUID().toString();
+        this.timestamp = LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("HH:mm dd/MM"));
+        this.status = Status.SENT;
     }
 
     public Message(Type type, String from, String fromName) {
@@ -56,115 +101,122 @@ public class Message {
         this.content = content;
     }
 
-    public int getSignalPort() {
-        return signalPort;
-    }
-
-    public void setSignalPort(int signalPort) {
+    // ================= HEARTBEAT =================
+    public Message(Type type,
+                   String from,
+                   String fromName,
+                   int textPort,
+                   int voicePort,
+                   int signalPort) {
+        this(type, from, fromName);
+        this.textPort = textPort;
+        this.voicePort = voicePort;
         this.signalPort = signalPort;
     }
 
-
-    // ============================
-    // FACTORY METHODS FRIEND
-    // ============================
-
+    // ================= FACTORY: FRIEND =================
     public static Message friendRequest(Peer from, Peer target) {
         Message m = new Message(Type.FRIEND_REQUEST, from.getId(), from.getName());
-        m.setTarget(target.getId());
-        m.setSignalPort(from.getSignalPort());
+        m.target = target.getId();
         return m;
     }
 
-
     public static Message friendAccept(Peer from, Peer target) {
         Message m = new Message(Type.FRIEND_ACCEPT, from.getId(), from.getName());
-        m.setTarget(target.getId());
+        m.target = target.getId();
         return m;
     }
 
     public static Message unfriend(Peer from, Peer target) {
-        Message msg = new Message(
-                Type.UNFRIEND,
-                from.getId(),
-                from.getName(),
-                from.getName() + " unfriended you"
-        );
-        msg.setTarget(target.getId());
-        return msg;
+        Message m = new Message(Type.UNFRIEND, from.getId(), from.getName());
+        m.target = target.getId();
+        return m;
     }
 
-    public boolean isPrivate() {
-        return target != null;
-    }
-    // Getters and Setters
-    public Type getType() {
-        return type;
-    }
-
-    public void setType(Type type) {
-        this.type = type;
-    }
-
-    public String getFrom() {
-        return from;
+    // ================= FACTORY: GROUP =================
+    public static Message groupText(
+            Peer from,
+            String groupId,
+            String groupName,
+            String content
+    ) {
+        Message m = new Message(Type.GROUP_TEXT, from.getId(), from.getName(), content);
+        m.groupId = groupId;
+        m.groupName = groupName;
+        return m;
     }
 
-    public void setFrom(String from) {
-        this.from = from;
+    public static Message groupDelete(Peer from, String groupId) {
+        Message m = new Message(Type.GROUP_DELETE, from.getId(), from.getName());
+        m.groupId = groupId;
+        return m;
     }
 
-    public String getFromName() {
-        return fromName;
+    // ================= FACTORY: READ RECEIPT =================
+    public static Message readReceipt(Peer from, String messageId) {
+        Message m = new Message(Type.READ_RECEIPT, from.getId(), from.getName());
+        m.replyToMessageId = messageId;
+        return m;
     }
 
-    public void setFromName(String fromName) {
-        this.fromName = fromName;
+    // ================= GETTERS =================
+    public String getId() { return id; }
+    public Type getType() { return type; }
+    public Status getStatus() { return status; }
+    public String getFrom() { return from; }
+    public String getFromName() { return fromName; }
+    public String getTarget() { return target; }
+    public String getContent() { return content; }
+    public String getTimestamp() { return timestamp; }
+
+    public String getGroupId() { return groupId; }
+    public String getGroupName() { return groupName; }
+
+    public String getReplyToMessageId() { return replyToMessageId; }
+
+    public int getTextPort() { return textPort; }
+    public int getVoicePort() { return voicePort; }
+    public int getSignalPort() { return signalPort; }
+
+    // ================= SETTERS =================
+    public void setStatus(Status status) {
+        this.status = status;
     }
 
-    public String getTarget() {
-        return target;
+    // ================= HELPERS =================
+    public boolean isPrivateMessage() {
+        return groupId == null && target != null;
     }
 
-    public void setTarget(String target) {
-        this.target = target;
+    public boolean isGroupMessage() {
+        return groupId != null;
     }
 
-    public String getContent() {
-        return content;
-    }
-
-    public void setContent(String content) {
-        this.content = content;
-    }
-
-    public String getTimestamp() {
-        return timestamp;
-    }
-
-    public void setTimestamp(String timestamp) {
-        this.timestamp = timestamp;
-    }
-
-    public int getTextPort() {
-        return textPort;
-    }
-
-    public void setTextPort(int textPort) {
-        this.textPort = textPort;
-    }
-
-    public int getVoicePort() {
-        return voicePort;
-    }
-
-    public void setVoicePort(int voicePort) {
-        this.voicePort = voicePort;
+    public boolean isRead() {
+        return status == Status.READ;
     }
 
     @Override
     public String toString() {
-        return String.format("[%s] %s: %s",
-                type, fromName != null ? fromName : from, content);
+        if (content == null) return "";
+        if (groupName != null) {
+            return "[" + groupName + "] " + fromName + ": " + content;
+        }
+        return fromName + ": " + content;
     }
+    // ================= FACTORY: GROUP INVITE =================
+    public static Message groupInvite(
+            Peer from,
+            Peer target,
+            String groupId,
+            String groupName
+    ) {
+        Message m = new Message(Type.GROUP_INVITE, from.getId(), from.getName());
+        m.target = target.getId();
+        m.groupId = groupId;
+        m.groupName = groupName;
+        m.signalPort = from.getSignalPort();
+        return m;
+    }
+
 }

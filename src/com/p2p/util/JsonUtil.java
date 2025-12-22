@@ -6,48 +6,57 @@ import com.p2p.model.Message;
 
 /**
  * Utility class để serialize/deserialize JSON
- * Sử dụng Gson library (đã tối ưu hoá cho mạng P2P)
+ * Dùng cho Message / File / Group / Signal
  */
 public class JsonUtil {
 
     private static final Gson gson = new GsonBuilder()
-            .serializeNulls()              // quan trọng khi message có field target=null
-            .disableHtmlEscaping()         // tránh tự động escape ký tự
-            .setLenient()                  // chấp nhận JSON không chuẩn 100%
+            .serializeNulls()
+            .disableHtmlEscaping()
+            .setLenient()
             .create();
 
-    /** Chuyển Message object thành JSON string */
+    // ================= MESSAGE =================
+
     public static String toJson(Message message) {
         try {
             return gson.toJson(message);
         } catch (Exception e) {
-            System.err.println("JSON serialize error: " + e.getMessage());
+            System.err.println("JSON serialize error:");
+            e.printStackTrace();
             return "{}";
         }
     }
 
-    /** Chuyển JSON string thành Message object */
     public static Message fromJson(String json) {
         try {
             return gson.fromJson(json, Message.class);
         } catch (Exception e) {
-            System.err.println("JSON parse error:\n" + json);
-            System.err.println("Cause: " + e.getMessage());
+            System.err.println("JSON parse error (Message):");
+            System.err.println(json);
+            e.printStackTrace();
             return null;
         }
     }
 
-    /** Convert object → JSON */
-    public static String objectToJson(Object obj) {
-        return gson.toJson(obj);
+    // ================= GENERIC =================
+
+    public static String toJsonObject(Object obj) {
+        try {
+            return gson.toJson(obj);
+        } catch (Exception e) {
+            System.err.println("JSON serialize error:");
+            e.printStackTrace();
+            return "{}";
+        }
     }
 
-    /** Convert JSON → object cụ thể */
-    public static <T> T jsonToObject(String json, Class<T> clazz) {
+    public static <T> T fromJson(String json, Class<T> clazz) {
         try {
             return gson.fromJson(json, clazz);
         } catch (Exception e) {
-            System.err.println("JSON parse error: " + e.getMessage());
+            System.err.println("JSON parse error (" + clazz.getSimpleName() + ")");
+            e.printStackTrace();
             return null;
         }
     }

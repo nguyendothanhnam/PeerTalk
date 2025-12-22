@@ -11,6 +11,7 @@ import java.util.UUID;
  * - Peer Discovery
  * - Chat 1-1
  * - Voice Call
+ * - Friend / Group
  */
 public class Peer {
 
@@ -23,12 +24,12 @@ public class Peer {
 
     private int textPort;              // chat text
     private int voicePort;             // voice call
-    private int signalPort;            // signal (call / friend)
+    private int signalPort;            // signal (friend / call)
 
     private LocalDateTime lastSeen;    // heartbeat timestamp
 
     // ----------------------------------------------------------
-    // Constructor mặc định (BẮT BUỘC)
+    // Constructor mặc định (BẮT BUỘC cho Gson / JavaFX)
     // ----------------------------------------------------------
     public Peer() {
         this.id = UUID.randomUUID().toString();
@@ -36,7 +37,7 @@ public class Peer {
     }
 
     // ----------------------------------------------------------
-    // Constructor FULL
+    // Constructor FULL (DÙNG CHO DISCOVERY)
     // ----------------------------------------------------------
     public Peer(String name,
                 InetAddress address,
@@ -53,7 +54,7 @@ public class Peer {
     }
 
     // ----------------------------------------------------------
-    // Constructor dùng cho Peer Discovery
+    // Constructor rút gọn
     // ----------------------------------------------------------
     public Peer(String name,
                 InetAddress address,
@@ -70,8 +71,16 @@ public class Peer {
         this.lastSeen = LocalDateTime.now();
     }
 
+    /** Mặc định timeout = 10s (backward compatibility) */
     public boolean isAlive() {
-        return LocalDateTime.now().minusSeconds(10).isBefore(lastSeen);
+        return isAlive(10);
+    }
+
+    /** ✅ DÙNG CHO PeerDiscoveryService */
+    public boolean isAlive(int timeoutSeconds) {
+        return LocalDateTime.now()
+                .minusSeconds(timeoutSeconds)
+                .isBefore(lastSeen);
     }
 
     // ----------------------------------------------------------
@@ -79,7 +88,10 @@ public class Peer {
     // ----------------------------------------------------------
     public String getId() { return id; }
 
-    // ⚠️ Discovery cần set ID từ packet
+    /**
+     * ⚠️ CHỈ dùng cho PeerDiscovery
+     * set ID từ heartbeat sender
+     */
     public void setId(String id) {
         if (id != null && !id.isBlank()) {
             this.id = id;
@@ -106,7 +118,6 @@ public class Peer {
 
     // ----------------------------------------------------------
     // equals & hashCode
-    // 👉 So sánh theo ID để tránh trùng peer
     // ----------------------------------------------------------
     @Override
     public boolean equals(Object obj) {

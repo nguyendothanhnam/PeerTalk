@@ -5,44 +5,75 @@ import java.sql.*;
 
 public class UserDAO {
 
-    // LOGIN
-    public boolean login(String username, String password) {
-        String sql = "SELECT * FROM users WHERE username=? AND password=?";
+    // ================= REGISTER =================
+    public static boolean register(String peerId, String username, String password) {
 
-        try (Connection conn = Database.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
+        String sql = """
+            INSERT INTO users(peer_id, username, password)
+            VALUES (?, ?, ?)
+        """;
 
-            stmt.setString(1, username);
-            stmt.setString(2, password);  // TODO: đổi thành hashed password
+        try (Connection c = Database.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
 
-            ResultSet rs = stmt.executeQuery();
-            return rs.next();
+            ps.setString(1, peerId);
+            ps.setString(2, username);
+            ps.setString(3, password);
 
+            ps.executeUpdate();
+            return true;
+
+        } catch (SQLIntegrityConstraintViolationException e) {
+            System.out.println("❌ Username already exists");
         } catch (Exception e) {
             e.printStackTrace();
         }
         return false;
     }
 
-    // REGISTER
-    public boolean register(String username, String password) {
-        String sql = "INSERT INTO users(username, password) VALUES (?, ?)";
+    // ================= LOGIN =================
+    public static String login(String username, String password) {
 
-        try (Connection conn = Database.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
+        String sql = """
+            SELECT peer_id FROM users
+            WHERE username=? AND password=?
+        """;
 
-            stmt.setString(1, username);
-            stmt.setString(2, password); // TODO: hash password
+        try (Connection c = Database.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
 
-            stmt.executeUpdate();
-            return true;
+            ps.setString(1, username);
+            ps.setString(2, password);
 
-        } catch (SQLIntegrityConstraintViolationException e) {
-            System.out.println("Username already exists!");
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) {
+                return rs.getString("peer_id"); // 🔥 TRẢ VỀ peer_id
+            }
+
         } catch (Exception e) {
             e.printStackTrace();
         }
+        return null;
+    }
 
-        return false;
+    // ================= GET USERNAME =================
+    public static String getUsernameByPeerId(String peerId) {
+
+        String sql = "SELECT username FROM users WHERE peer_id=?";
+
+        try (Connection c = Database.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+
+            ps.setString(1, peerId);
+            ResultSet rs = ps.executeQuery();
+
+            if (rs.next()) {
+                return rs.getString("username");
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return peerId; // fallback
     }
 }

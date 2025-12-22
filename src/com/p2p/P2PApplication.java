@@ -17,18 +17,23 @@ import java.util.Random;
 public class P2PApplication extends Application {
 
     private static Stage mainStage;
-    private static String username;
 
+    // 🔥 CHỈ GIỮ localPeer
     private static Peer localPeer;
+
     private static PeerDiscoveryService discoveryService;
     private static MessageService messageService;
     private static VoiceCallService voiceCallService;
 
     // =============================
-    // SET USERNAME TỪ LOGIN
+    // SET LOCAL PEER (TỪ LOGIN)
     // =============================
-    public static void setUsername(String name) {
-        username = name;
+    public static void setLocalPeer(Peer peer) {
+        localPeer = peer;
+    }
+
+    public static Peer getLocalPeer() {
+        return localPeer;
     }
 
     // =============================
@@ -56,20 +61,20 @@ public class P2PApplication extends Application {
     public static void startMainApp() {
         Platform.runLater(() -> {
             try {
-                // 1. Tạo peer
-                localPeer = createLocalPeer(username);
+                // 🔥 1️⃣ GẮN NETWORK INFO CHO PEER CÓ SẴN
+                attachNetworkInfo(localPeer);
 
-                // 2. Khởi động service P2P
+                // 🔥 2️⃣ START SERVICES
                 startServices();
 
-                // 3. Load MainView
+                // 🔥 3️⃣ LOAD MAIN VIEW
                 FXMLLoader loader = new FXMLLoader(
                         P2PApplication.class.getResource("/com/p2p/view/MainView.fxml")
                 );
 
                 Scene mainScene = new Scene(loader.load());
 
-                // 4. Inject context cho controller
+                // 🔥 4️⃣ INJECT CONTEXT
                 MainController controller = loader.getController();
                 controller.setContext(
                         localPeer,
@@ -78,17 +83,16 @@ public class P2PApplication extends Application {
                         voiceCallService
                 );
 
-                // 5. Show stage
+                // 🔥 5️⃣ SHOW STAGE
                 mainStage.setScene(mainScene);
-                mainStage.setTitle("PeerTalk - " + username);
+                mainStage.setTitle("PeerTalk - " + localPeer.getName());
                 mainStage.setResizable(true);
                 mainStage.show();
 
-                // 6. Shutdown hook
+                // 🔥 6️⃣ SHUTDOWN HOOK
                 mainStage.setOnCloseRequest(e -> {
                     shutdown();
                     Platform.exit();
-                    System.exit(0);
                 });
 
             } catch (Exception e) {
@@ -98,16 +102,23 @@ public class P2PApplication extends Application {
     }
 
     // =============================
-    // CREATE LOCAL PEER
+    // ATTACH NETWORK INFO (KHÔNG TẠO PEER)
     // =============================
-    private static Peer createLocalPeer(String username) throws Exception {
+    private static void attachNetworkInfo(Peer peer) throws Exception {
+
         InetAddress ip = InetAddress.getLocalHost();
 
-        int textPort   = 50000 + new Random().nextInt(1000);
-        int voicePort  = 51000 + new Random().nextInt(1000);
-        int signalPort = 52000 + new Random().nextInt(1000);
+        int basePort = 52000 + new Random().nextInt(1000);
 
-        return new Peer(username, ip, textPort, voicePort, signalPort);
+        peer.setAddress(ip);
+        peer.setTextPort(basePort);
+        peer.setVoicePort(basePort + 1);
+        peer.setSignalPort(basePort + 2);
+
+        System.out.println("🚀 Peer ports:");
+        System.out.println("   text   = " + peer.getTextPort());
+        System.out.println("   voice  = " + peer.getVoicePort());
+        System.out.println("   signal = " + peer.getSignalPort());
     }
 
     // =============================
