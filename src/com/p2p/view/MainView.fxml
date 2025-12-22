@@ -144,21 +144,21 @@
                         <Insets top="12" left="16" right="16" bottom="12"/>
                     </padding>
 
-                    <Button>
+                    <Button onAction="#chooseFile">
                         <graphic>
                             <ImageView fx:id="attachIcon"
                                        fitWidth="22" fitHeight="22"/>
                         </graphic>
                     </Button>
 
-                    <Button>
+                    <Button onAction="#chooseImage">
                         <graphic>
                             <ImageView fx:id="imageIcon"
                                        fitWidth="22" fitHeight="22"/>
                         </graphic>
                     </Button>
 
-                    <Button>
+                    <Button onAction="#openEmojiPicker">
                         <graphic>
                             <ImageView fx:id="emojiIcon"
                                        fitWidth="22" fitHeight="22"/>

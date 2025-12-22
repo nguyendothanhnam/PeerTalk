@@ -7,11 +7,13 @@ import com.p2p.model.*;
 import com.p2p.service.*;
 import javafx.fxml.FXMLLoader;
 import com.p2p.dao.UserDAO;
+import javafx.scene.Cursor;
 
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
@@ -21,43 +23,80 @@ import javafx.scene.text.FontWeight;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 
+import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.stage.FileChooser;
+
+import java.io.File;
+// ===== JAVA NET =====
+import java.net.URL;
+
+// ===== JAVA NIO FILE =====
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.Files;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.DirectoryStream;
 
 public class MainController {
 
     // ================= FXML =================
-    @FXML private ListView<Conversation> conversationListView;
-    @FXML private VBox chatMessagesArea;
-    @FXML private ScrollPane chatScrollPane;
-    @FXML private TextArea messageInput;
-    @FXML private Button sendButton;
-    @FXML private Button settingsButton;
-    @FXML private TextField searchField;
+    @FXML
+    private ListView<Conversation> conversationListView;
+    @FXML
+    private VBox chatMessagesArea;
+    @FXML
+    private ScrollPane chatScrollPane;
+    @FXML
+    private TextArea messageInput;
+    @FXML
+    private Button sendButton;
+    @FXML
+    private Button settingsButton;
+    @FXML
+    private TextField searchField;
 
-    @FXML private Label chatHeaderName;
-    @FXML private Label chatHeaderStatus;
+    @FXML
+    private Label chatHeaderName;
+    @FXML
+    private Label chatHeaderStatus;
 
-    @FXML private Button callButton;
-    @FXML private Button videoCallButton;
-    @FXML private Button infoButton;
+    @FXML
+    private Button callButton;
+    @FXML
+    private Button videoCallButton;
+    @FXML
+    private Button infoButton;
     // ================= ICONS =================
-    @FXML private ImageView settingsIcon;
-    @FXML private ImageView callIcon;
-    @FXML private ImageView videoIcon;
-    @FXML private ImageView infoIcon;
+    @FXML
+    private ImageView settingsIcon;
+    @FXML
+    private ImageView callIcon;
+    @FXML
+    private ImageView videoIcon;
+    @FXML
+    private ImageView infoIcon;
 
-    @FXML private ImageView attachIcon;
-    @FXML private ImageView imageIcon;
-    @FXML private ImageView emojiIcon;
-    @FXML private ImageView sendIcon;
-    @FXML private Button addFriendButton;
-    @FXML private Button createGroupButton;
+    @FXML
+    private ImageView attachIcon;
+    @FXML
+    private ImageView imageIcon;
+    @FXML
+    private ImageView emojiIcon;
+    @FXML
+    private ImageView sendIcon;
+    @FXML
+    private Button addFriendButton;
+    @FXML
+    private Button createGroupButton;
 
 
     // ================= STATE =================
@@ -72,6 +111,7 @@ public class MainController {
     private VoiceCallService voiceCallService;
 
     private final UserSettings userSettings = new UserSettings();
+    private Message replyTarget = null;
 
     // ================= INIT =================
 
@@ -89,6 +129,7 @@ public class MainController {
         infoButton.setOnAction(e -> showConversationInfo());
 
         searchField.textProperty().addListener((o, a, b) -> filterConversations(b));
+        //    attachIcon.setOnMouseClicked(e -> chooseFile());
 
         chatMessagesArea.heightProperty()
                 .addListener((o, a, b) -> chatScrollPane.setVvalue(1.0));
@@ -96,6 +137,7 @@ public class MainController {
         // 🔥 ADD THIS
         loadIcons();
     }
+
     // ================= ADD FRIEND =================
     @FXML
     private void openAddFriendDialog() {
@@ -122,6 +164,303 @@ public class MainController {
         }
     }
 
+    // ================= SEND FILE =================
+    @FXML
+    private void chooseFile() {
+
+        if (selectedConversation == null || selectedConversation.isGroup()) {
+            showAlert("File", "Only private chat supports file transfer");
+            return;
+        }
+
+        FileChooser fc = new FileChooser();
+        fc.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(
+                        "Documents & Files",
+                        "*.txt", "*.pdf",
+                        "*.doc", "*.docx",
+                        "*.xls", "*.xlsx",
+                        "*.zip"
+                )
+        );
+
+        File file = fc.showOpenDialog(chatMessagesArea.getScene().getWindow());
+        if (file == null) return;
+
+        sendFile(file);
+    }
+
+    private void sendFile(File file) {
+
+        String fileId = UUID.randomUUID().toString();
+        int port = 54000 + new Random().nextInt(1000);
+
+        Message meta;
+
+        // ===== GROUP FILE =====
+        if (selectedConversation.isGroup()) {
+
+            Group g = selectedConversation.getGroup();
+
+            meta = Message.fileMeta(
+                    localPeer,
+                    null,
+                    fileId,
+                    file.getName(),
+                    file.length(),
+                    port
+            );
+
+            meta.setGroupId(g.getId());
+            meta.setGroupName(g.getName());
+
+            for (String memberId : g.getMembers()) {
+                if (memberId.equals(localPeer.getId())) continue;
+                Peer p = findPeerById(memberId);
+                if (p != null && p.getAddress() != null) {
+                    messageService.sendSignalMessage(meta, p);
+                }
+            }
+
+        }
+        // ===== PRIVATE FILE =====
+        else {
+
+            Peer target = findPeerById(selectedConversation.getId());
+            if (target == null || target.getAddress() == null) {
+                showAlert("Send file failed", "User is offline");
+                return;
+            }
+
+            meta = Message.fileMeta(
+                    localPeer,
+                    target,
+                    fileId,
+                    file.getName(),
+                    file.length(),
+                    port
+            );
+
+            messageService.sendSignalMessage(meta, target);
+        }
+
+        FileTransferService.sendFile(file, port);
+
+        selectedConversation.addMessage(meta);
+        displayFileMessage(meta, true);
+    }
+
+    // ================= SEND IMAGE =================
+    @FXML
+    private void chooseImage() {
+
+        if (selectedConversation == null) return;
+
+        FileChooser fc = new FileChooser();
+        fc.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(
+                        "Images", "*.png", "*.jpg", "*.jpeg", "*.gif"
+                )
+        );
+
+        File image = fc.showOpenDialog(chatMessagesArea.getScene().getWindow());
+        if (image == null) return;
+
+        sendImage(image);
+    }
+
+    private void sendImage(File image) {
+
+        String fileId = UUID.randomUUID().toString();
+        int port = 55000 + new Random().nextInt(1000);
+
+        Message imgMsg;
+
+        // ===== GROUP IMAGE =====
+        if (selectedConversation.isGroup()) {
+
+            Group g = selectedConversation.getGroup();
+
+            imgMsg = Message.imageMeta(
+                    localPeer,
+                    null,
+                    fileId,
+                    image.getName(),
+                    image.length(),
+                    port
+            );
+
+            imgMsg.setGroupId(g.getId());
+            imgMsg.setGroupName(g.getName());
+
+            for (String memberId : g.getMembers()) {
+                if (memberId.equals(localPeer.getId())) continue;
+                Peer p = findPeerById(memberId);
+                if (p != null && p.getAddress() != null) {
+                    messageService.sendSignalMessage(imgMsg, p);
+                }
+            }
+
+        }
+        // ===== PRIVATE IMAGE =====
+        else {
+
+            Peer target = findPeerById(selectedConversation.getId());
+            if (target == null || target.getAddress() == null) {
+                showAlert("Send image failed", "User is offline");
+                return;
+            }
+
+            imgMsg = Message.imageMeta(
+                    localPeer,
+                    target,
+                    fileId,
+                    image.getName(),
+                    image.length(),
+                    port
+            );
+
+            messageService.sendSignalMessage(imgMsg, target);
+        }
+
+        FileTransferService.sendFile(image, port);
+        imgMsg.setFileName(image.getAbsolutePath());
+        selectedConversation.addMessage(imgMsg);
+        displayImageMessage(imgMsg, true);
+    }
+
+    private void displayImageMessage(Message msg, boolean mine) {
+
+        VBox box = new VBox(4);
+        box.setStyle("""
+        -fx-background-color: %s;
+        -fx-padding:8;
+        -fx-background-radius:12;
+    """.formatted(mine ? "#0084ff" : "#f0f2f5"));
+
+        ImageView img = new ImageView();
+        img.setFitWidth(160);
+        img.setPreserveRatio(true);
+
+        try {
+            File imgFile = new File(msg.getFileName());
+            if (imgFile.exists()) {
+                img.setImage(new Image(imgFile.toURI().toString()));
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        Label time = new Label(msg.getTimestamp());
+        time.setStyle("-fx-font-size:10; -fx-text-fill:#888;");
+
+        box.getChildren().addAll(img, time);
+
+        HBox wrap = new HBox(box);
+        wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+        wrap.setPadding(new Insets(4));
+
+        chatMessagesArea.getChildren().add(wrap);
+    }
+
+    // ================= EMOJI =================
+    @FXML
+    private void openEmojiPicker() {
+
+        ContextMenu menu = new ContextMenu();
+
+        // ===== GRID CHỨA EMOJI =====
+        GridPane grid = new GridPane();
+        grid.setHgap(8);
+        grid.setVgap(8);
+        grid.setPadding(new Insets(8));
+
+        // ===== SCROLL =====
+        ScrollPane scroll = new ScrollPane(grid);
+        scroll.setPrefWidth(240);
+        scroll.setPrefHeight(200);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+
+        int col = 0;
+        int row = 0;
+
+        try {
+            // ===== LOAD TẤT CẢ FILE TRONG FOLDER EMOJI =====
+            URL dirURL = getClass().getResource("/com/p2p/view/emoji");
+
+            if (dirURL == null) {
+                System.err.println("❌ Emoji folder not found");
+                return;
+            }
+
+            Path emojiPath;
+
+            // 👉 chạy trong IDE
+            if (dirURL.getProtocol().equals("file")) {
+                emojiPath = Paths.get(dirURL.toURI());
+            }
+            // 👉 chạy khi build JAR
+            else {
+                FileSystem fs = FileSystems.newFileSystem(dirURL.toURI(), Map.of());
+                emojiPath = fs.getPath("/com/p2p/view/emoji");
+            }
+
+            try (DirectoryStream<Path> stream =
+                         Files.newDirectoryStream(emojiPath, "*.png")) {
+
+                for (Path p : stream) {
+
+                    String fileName = p.getFileName().toString();
+
+                    InputStream is = getClass()
+                            .getResourceAsStream("/com/p2p/view/emoji/" + fileName);
+
+                    if (is == null) continue;
+
+                    ImageView iv = new ImageView(new Image(is));
+                    iv.setFitWidth(32);
+                    iv.setFitHeight(32);
+                    iv.setPreserveRatio(true);
+                    iv.setCursor(Cursor.HAND);
+
+                    iv.setOnMouseClicked(e -> {
+                        sendEmoji(fileName); // 🔥 GỬI EMOJI
+                        menu.hide();
+                    });
+
+                    grid.add(iv, col, row);
+                    col++;
+
+                    if (col == 6) { // 6 emoji / hàng
+                        col = 0;
+                        row++;
+                    }
+                }
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        CustomMenuItem item = new CustomMenuItem(scroll, false);
+        menu.getItems().add(item);
+
+        menu.show(emojiIcon, Side.TOP, 0, 0);
+    }
+
+    private void sendEmoji(String emojiFile) {
+
+        if (selectedConversation == null) return;
+
+        String content = ":" + emojiFile + ":";
+
+        if (selectedConversation.isGroup()) {
+            sendGroup(content);
+        } else {
+            sendPrivate(content);
+        }
+    }
 
     // ================= CREATE GROUP =================
     @FXML
@@ -268,6 +607,7 @@ public class MainController {
                     "Calling " + target.getName() + "...");
         }
     }
+
     @FXML
     private void initiateVoiceCall() {
         initiateCall(false);
@@ -277,6 +617,7 @@ public class MainController {
     private void initiateVideoCall() {
         initiateCall(true);
     }
+
     private void showNotification(String title, String message) {
 
         Platform.runLater(() -> {
@@ -288,10 +629,10 @@ public class MainController {
             VBox root = new VBox(6);
             root.setPadding(new Insets(12));
             root.setStyle("""
-            -fx-background-color: rgba(32,32,32,0.95);
-            -fx-background-radius: 12;
-            -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.3), 12, 0, 0, 4);
-        """);
+                        -fx-background-color: rgba(32,32,32,0.95);
+                        -fx-background-radius: 12;
+                        -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.3), 12, 0, 0, 4);
+                    """);
 
             Label titleLabel = new Label(title);
             titleLabel.setStyle("-fx-text-fill: white; -fx-font-size: 14; -fx-font-weight: bold;");
@@ -460,6 +801,7 @@ public class MainController {
     }
 
     private void sendPrivate(String text) {
+
         Peer target = findPeerById(selectedConversation.getId());
         if (target == null) return;
 
@@ -470,7 +812,14 @@ public class MainController {
                 text
         );
 
-        messageService.sendPrivateText(text, target);
+        if (replyTarget != null) {
+            msg.setReplyToMessageId(replyTarget.getId());
+            replyTarget = null;
+            chatHeaderStatus.setText("Active");
+        }
+
+        messageService.sendPrivateMessage(msg, target);
+
         selectedConversation.addMessage(msg);
         displayMessage(msg, true);
     }
@@ -500,33 +849,159 @@ public class MainController {
 
     // ================= DISPLAY =================
     private void displayMessage(Message msg, boolean mine) {
+// ================= RECALL =================
+        if (msg.isRecalled()) {
+
+            Label recalled = new Label("Tin nhắn đã được thu hồi");
+            recalled.setStyle("-fx-font-style: italic; -fx-text-fill:#888;");
+
+            HBox wrap = new HBox(recalled);
+            wrap.setAlignment(Pos.CENTER);
+            wrap.setPadding(new Insets(6));
+
+            chatMessagesArea.getChildren().add(wrap);
+            return;
+        }
+
+        // ===== FILE =====
+        if (msg.getType() == Message.Type.FILE_META) {
+            displayFileMessage(msg, mine);
+            return;
+        }
+
+        // ===== IMAGE =====
+        if (msg.getType() == Message.Type.IMAGE) {
+            displayImageMessage(msg, mine);
+            return;
+        }
 
         VBox bubble = new VBox(2);
 
+        String content = safe(msg.getContent());
+
+        // ================= EMOJI (XỬ LÝ TRƯỚC) =================
+        if (content.startsWith(":") && content.endsWith(":")) {
+
+            String file = content.substring(1, content.length() - 1);
+            InputStream is = getClass()
+                    .getResourceAsStream("/com/p2p/view/emoji/" + file);
+
+            if (is != null) {
+                ImageView emoji = new ImageView(new Image(is));
+                emoji.setFitWidth(32);
+                emoji.setFitHeight(32);
+
+                bubble.getChildren().add(emoji);
+
+                Label time = new Label(msg.getTimestamp());
+                time.setStyle("-fx-font-size:10; -fx-text-fill:#888;");
+                bubble.getChildren().add(time);
+
+                HBox wrap = new HBox(bubble);
+                wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+                wrap.setPadding(new Insets(4));
+
+                chatMessagesArea.getChildren().add(wrap);
+                return;
+            }
+        }
+
+        // ================= TEXT BÌNH THƯỜNG =================
         Label text = new Label(
-                mine ? msg.getContent()
-                        : msg.getFromName() + ": " + msg.getContent()
+                mine ? content : msg.getFromName() + ": " + content
         );
 
         text.setWrapText(true);
-        text.setStyle("-fx-background-color:" +
-                (mine ? "#0084ff" : "#f0f2f5") +
-                "; -fx-text-fill:" +
-                (mine ? "white" : "black") +
-                "; -fx-padding:8 12; -fx-background-radius:16;");
+        text.setStyle("""
+        -fx-background-color: %s;
+        -fx-text-fill: %s;
+        -fx-padding:8 12;
+        -fx-background-radius:16;
+    """.formatted(
+                mine ? "#0084ff" : "#f0f2f5",
+                mine ? "white" : "black"
+        ));
 
         Label time = new Label(msg.getTimestamp());
         time.setStyle("-fx-font-size:10; -fx-text-fill:#888;");
 
         bubble.getChildren().addAll(text, time);
 
-        HBox box = new HBox(bubble);
-        box.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
-        box.setPadding(new Insets(4));
+        if (mine) {
+            Label status = new Label(
+                    msg.getStatus() == Message.Status.READ ? "✓✓ Read" : "✓ Sent"
+            );
+            status.setStyle("-fx-font-size:10; -fx-text-fill:#aaa;");
+            bubble.getChildren().add(status);
+        }
 
-        chatMessagesArea.getChildren().add(box);
+        HBox wrap = new HBox(bubble);
+        wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+        wrap.setPadding(new Insets(4));
+
+        chatMessagesArea.getChildren().add(wrap);
+
+        // ================= CONTEXT MENU (KHÔNG CHO MESSAGE ĐÃ THU HỒI) =================
+        boolean recalled = msg.isRecalled();
+
+        if (!recalled) {
+            ContextMenu menu = new ContextMenu();
+
+            MenuItem reply = new MenuItem("Trả lời");
+            reply.setOnAction(e -> {
+                replyTarget = msg;
+                chatHeaderStatus.setText("Replying to: " + content);
+            });
+            menu.getItems().add(reply);
+
+            if (mine) {
+                MenuItem recall = new MenuItem("Thu hồi");
+                recall.setOnAction(e -> recallMessage(msg));
+                menu.getItems().add(recall);
+            }
+
+            bubble.setOnContextMenuRequested(e ->
+                    menu.show(bubble, e.getScreenX(), e.getScreenY())
+            );
+        }
     }
 
+    private String safe(String s) {
+        return s == null ? "" : s;
+    }
+
+    private void recallMessage(Message msg) {
+
+        Message recall = new Message(
+                Message.Type.RECALL,
+                localPeer.getId(),
+                localPeer.getName()
+        );
+
+        recall.setReplyToMessageId(msg.getId());
+        recall.setGroupId(msg.getGroupId());
+        recall.setTarget(msg.getTarget());
+
+        // ===== SEND =====
+        if (msg.getGroupId() != null) {
+            for (String memberId : selectedConversation.getGroup().getMembers()) {
+                if (memberId.equals(localPeer.getId())) continue;
+                Peer p = findPeerById(memberId);
+                if (p != null && p.getAddress() != null) {
+                    messageService.sendSignalMessage(recall, p);
+                }
+            }
+        } else {
+            Peer target = findPeerById(selectedConversation.getId());
+            if (target != null && target.getAddress() != null) {
+                messageService.sendSignalMessage(recall, target);
+            }
+        }
+
+        // ===== LOCAL =====
+        msg.setRecalled(true);
+        refreshChat();
+    }
 
     // ================= SIGNAL =================
     private void handleSignal(Message msg) {
@@ -542,8 +1017,168 @@ public class MainController {
             case GROUP_DELETE -> handleGroupDelete(msg);
 
             case READ_RECEIPT -> handleReadReceipt(msg);
+            case FILE_META -> handleFileMeta(msg);
+
+            case RECALL -> handleRecall(msg);
+
         }
     }
+
+    private void handleRecall(Message recall) {
+
+        Conversation c = recall.getGroupId() != null
+                ? conversations.get(recall.getGroupId())
+                : conversations.get(recall.getFrom());
+
+        if (c == null) return;
+
+        c.getMessages().stream()
+                .filter(m -> m.getId().equals(recall.getReplyToMessageId()))
+                .findFirst()
+                .ifPresent(m -> m.setRecalled(true));
+
+        refreshChat();
+    }
+
+    private void handleFileMeta(Message msg) {
+
+        Conversation c;
+
+        // ===== XÁC ĐỊNH CONVERSATION =====
+        if (msg.getGroupId() != null) {
+            c = conversations.computeIfAbsent(
+                    msg.getGroupId(),
+                    id -> new Conversation(GroupDAO.loadGroups(localPeer.getId()).get(id))
+            );
+        } else {
+            c = conversations.computeIfAbsent(
+                    msg.getFrom(),
+                    id -> new Conversation(findPeerById(id))
+            );
+        }
+
+        // ===== IMAGE AUTO RECEIVE =====
+        if (msg.getType() == Message.Type.IMAGE) {
+            try {
+                File dir = new File("received_images");
+                dir.mkdirs();
+
+                File saveTo = new File(
+                        dir,
+                        msg.getId() + "_" + new File(msg.getFileName()).getName()
+                );
+
+                Peer sender = findPeerById(msg.getFrom());
+                if (sender == null || sender.getAddress() == null) return;
+
+                FileTransferService.receiveFile(
+                        saveTo,
+                        sender.getAddress().getHostAddress(),
+                        msg.getFilePort(),
+                        msg.getFileSize()
+                );
+
+                // 🔥 GẮN ĐƯỜNG DẪN LOCAL CHO UI
+                msg.setFileName(saveTo.getAbsolutePath());
+
+            } catch (Exception e) {
+                e.printStackTrace();
+                return;
+            }
+        }
+
+        // ===== ADD MESSAGE (CỰC KỲ QUAN TRỌNG) =====
+        c.addMessage(msg);
+
+        // ===== HIỂN THỊ =====
+        boolean mine = msg.getFrom().equals(localPeer.getId());
+        displayMessage(msg, mine);
+
+        conversationListView.refresh();
+    }
+
+    private void displayFileMessage(Message msg, boolean mine) {
+
+        boolean recalled = msg.isRecalled();
+
+        VBox box = new VBox(4);
+        box.setStyle(
+                "-fx-background-color:" +
+                        (mine ? "#0084ff" : "#f0f2f5") +
+                        "; -fx-padding:10; -fx-background-radius:12;"
+        );
+
+        // ===== FILE NAME =====
+        String fileName = recalled
+                ? "File đã bị thu hồi"
+                : "📄 " + msg.getFileName();
+
+        Label name = new Label(fileName);
+        name.setStyle(mine
+                ? "-fx-text-fill:white; -fx-font-weight:bold;"
+                : "-fx-text-fill:black; -fx-font-weight:bold;"
+        );
+
+        // ===== CLICK TO DOWNLOAD =====
+        if (!recalled) {
+            name.setOnMouseClicked(e -> {
+
+                FileChooser fc = new FileChooser();
+                fc.setInitialFileName(msg.getFileName());
+
+                File saveTo = fc.showSaveDialog(chatMessagesArea.getScene().getWindow());
+                if (saveTo == null) return;
+
+                Peer sender = findPeerById(msg.getFrom());
+                if (sender == null || sender.getAddress() == null) {
+                    showAlert("Download failed", "Sender is offline");
+                    return;
+                }
+
+                FileTransferService.receiveFile(
+                        saveTo,
+                        sender.getAddress().getHostAddress(),
+                        msg.getFilePort(),
+                        msg.getFileSize()
+                );
+            });
+        }
+
+        // ===== FILE SIZE =====
+        Label size = new Label(
+                recalled ? "" : (msg.getFileSize() / 1024) + " KB"
+        );
+        size.setStyle(mine ? "-fx-text-fill:white;" : "-fx-text-fill:black;");
+
+        // ===== TIME (THÊM PHẦN NÀY) =====
+        Label time = new Label(msg.getTimestamp());
+        time.setStyle(
+                mine
+                        ? "-fx-font-size:10; -fx-text-fill:#e0e0e0;"
+                        : "-fx-font-size:10; -fx-text-fill:#888;"
+        );
+
+        box.getChildren().addAll(name, size, time);
+
+        HBox wrap = new HBox(box);
+        wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+        wrap.setPadding(new Insets(4));
+
+        // ===== CONTEXT MENU (RECALL) =====
+        if (mine && !recalled) {
+            ContextMenu menu = new ContextMenu();
+            MenuItem recall = new MenuItem("Thu hồi file");
+            recall.setOnAction(e -> recallMessage(msg));
+            menu.getItems().add(recall);
+
+            box.setOnContextMenuRequested(e ->
+                    menu.show(box, e.getScreenX(), e.getScreenY())
+            );
+        }
+
+        chatMessagesArea.getChildren().add(wrap);
+    }
+
     private void handleUnfriend(Message msg) {
         String id = msg.getFrom();
 
@@ -554,6 +1189,7 @@ public class MainController {
         conversationListView.getItems().remove(c);
         chatMessagesArea.getChildren().clear();
     }
+
     private void handleGroupDelete(Message msg) {
         String gid = msg.getGroupId();
 
@@ -564,6 +1200,7 @@ public class MainController {
         GroupDAO.deleteGroup(gid);
         chatMessagesArea.getChildren().clear();
     }
+
     private void handleReadReceipt(Message msg) {
         Conversation c = conversations.get(msg.getFrom());
         if (c == null) return;
@@ -574,8 +1211,24 @@ public class MainController {
                 .ifPresent(m -> m.setStatus(Message.Status.READ));
 
         conversationListView.refresh();
+        refreshChat();
     }
 
+    private void refreshChat() {
+        if (selectedConversation == null) return;
+
+        chatMessagesArea.getChildren().clear();
+
+        for (Message m : selectedConversation.getMessages()) {
+            boolean mine = m.getFrom().equals(localPeer.getId());
+
+            switch (m.getType()) {
+                case FILE_META -> displayFileMessage(m, mine);
+                case IMAGE -> displayImageMessage(m, mine);
+                default -> displayMessage(m, mine);
+            }
+        }
+    }
 
     private void handleFriendRequest(Message msg) {
         Peer p = findPeerById(msg.getFrom());
@@ -783,6 +1436,7 @@ public class MainController {
             setContextMenu(menu);
         }
     }
+
     private void unfriendUI(Conversation c) {
 
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
@@ -809,6 +1463,7 @@ public class MainController {
             }
         });
     }
+
     private void leaveGroupUI(Conversation c) {
 
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
@@ -831,6 +1486,7 @@ public class MainController {
             }
         });
     }
+
     private void deleteGroupUI(Conversation c) {
 
         Group g = c.getGroup();

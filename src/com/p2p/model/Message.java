@@ -42,7 +42,13 @@ public class Message {
         // ----- MESSAGE CONTROL -----
         READ_RECEIPT,     // 🔥 đã đọc
         RECALL,
-        FORWARD
+        FORWARD,
+
+        // ----- FILE -----
+        FILE_META,
+        FILE_ACCEPT,
+        FILE_REJECT
+
     }
 
     // ================= MESSAGE STATUS =================
@@ -80,6 +86,55 @@ public class Message {
     private int textPort;
     private int voicePort;
     private int signalPort;
+
+    // ================= FILE =================
+    private String fileId;
+    private int filePort;
+
+    // getters
+    public String getFileId() { return fileId; }
+    public int getFilePort() { return filePort; }
+    public static Message fileMeta(
+            Peer from,
+            Peer target,
+            String fileId,
+            String fileName,
+            long fileSize,
+            int filePort
+    ) {
+        Message m = new Message(Type.FILE_META, from.getId(), from.getName());
+        m.target = target != null ? target.getId() : null;
+        m.fileId = fileId;
+        m.fileName = fileName;
+        m.fileSize = fileSize;
+        m.filePort = filePort;
+
+        // Chỉ để hiển thị, KHÔNG dùng làm logic
+        m.content = "[FILE] " + fileName;
+
+        return m;
+    }
+
+    // ================= FILE GETTERS =================
+    public String getFileName() {
+        return fileName;
+    }
+
+    public long getFileSize() {
+        return fileSize;
+    }
+
+    public String getFileType() {
+        return fileType;
+    }
+    // ================= GROUP SETTERS =================
+    public void setGroupId(String groupId) {
+        this.groupId = groupId;
+    }
+
+    public void setGroupName(String groupName) {
+        this.groupName = groupName;
+    }
 
     // ================= CONSTRUCTOR =================
     public Message() {
@@ -177,10 +232,61 @@ public class Message {
     public int getTextPort() { return textPort; }
     public int getVoicePort() { return voicePort; }
     public int getSignalPort() { return signalPort; }
+    private boolean recalled;
+    // ===== IMAGE LOCAL PATH =====
+    private String localImagePath;
+
+    public String getLocalImagePath() {
+        return localImagePath;
+    }
+
+    public void setLocalImagePath(String path) {
+        this.localImagePath = path;
+    }
+
+    public boolean isRecalled() {
+        return recalled;
+    }
+
+    public void setRecalled(boolean recalled) {
+        this.recalled = recalled;
+    }
+    // ================= TARGET SETTER =================
+    public void setTarget(String target) {
+        this.target = target;
+    }
 
     // ================= SETTERS =================
     public void setStatus(Status status) {
         this.status = status;
+    }
+    // ================= FILE SETTERS =================
+    public void setFileName(String fileName) {
+        this.fileName = fileName;
+    }
+
+    public void setFileSize(long fileSize) {
+        this.fileSize = fileSize;
+    }
+    // ================= IMAGE =================
+    public static Message imageMeta(
+            Peer from,
+            Peer target,
+            String fileId,
+            String fileName,
+            long fileSize,
+            int filePort
+    ) {
+        Message m = new Message(Type.IMAGE, from.getId(), from.getName());
+        m.target = target != null ? target.getId() : null;
+        m.fileId = fileId;
+        m.fileName = fileName;
+        m.fileSize = fileSize;
+        m.filePort = filePort;
+
+        m.content = "[IMAGE]";
+
+        return m;
     }
 
     // ================= HELPERS =================
@@ -195,15 +301,29 @@ public class Message {
     public boolean isRead() {
         return status == Status.READ;
     }
+    public void setContent(String content) {
+        this.content = content;
+    }
+    public void setReplyToMessageId(String id) {
+        this.replyToMessageId = id;
+    }
 
     @Override
     public String toString() {
+
+        if (type == Type.FILE_META) {
+            return fromName + " sent a file: " + fileName;
+        }
+
         if (content == null) return "";
+
         if (groupName != null) {
             return "[" + groupName + "] " + fromName + ": " + content;
         }
+
         return fromName + ": " + content;
     }
+
     // ================= FACTORY: GROUP INVITE =================
     public static Message groupInvite(
             Peer from,
