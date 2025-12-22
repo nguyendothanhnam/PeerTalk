@@ -98,19 +98,19 @@
                                style="-fx-text-fill:#31a24c;"/>
                     </VBox>
 
-                    <Button fx:id="callButton">
-                        <graphic>
-                            <ImageView fx:id="callIcon"
-                                       fitWidth="20" fitHeight="20"/>
-                        </graphic>
-                    </Button>
+<!--                    <Button fx:id="callButton">-->
+<!--                        <graphic>-->
+<!--                            <ImageView fx:id="callIcon"-->
+<!--                                       fitWidth="20" fitHeight="20"/>-->
+<!--                        </graphic>-->
+<!--                    </Button>-->
 
-                    <Button fx:id="videoCallButton">
-                        <graphic>
-                            <ImageView fx:id="videoIcon"
-                                       fitWidth="20" fitHeight="20"/>
-                        </graphic>
-                    </Button>
+<!--                    <Button fx:id="videoCallButton">-->
+<!--                        <graphic>-->
+<!--                            <ImageView fx:id="videoIcon"-->
+<!--                                       fitWidth="20" fitHeight="20"/>-->
+<!--                        </graphic>-->
+<!--                    </Button>-->
 
                     <Button fx:id="infoButton"
                             onAction="#showConversationInfo">

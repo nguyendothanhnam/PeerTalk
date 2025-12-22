@@ -8,7 +8,8 @@ import com.p2p.service.*;
 import javafx.fxml.FXMLLoader;
 import com.p2p.dao.UserDAO;
 import javafx.scene.Cursor;
-
+import javafx.scene.Node;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
@@ -69,19 +70,19 @@ public class MainController {
     @FXML
     private Label chatHeaderStatus;
 
-    @FXML
-    private Button callButton;
-    @FXML
-    private Button videoCallButton;
+//    @FXML
+//    private Button callButton;
+//    @FXML
+//    private Button videoCallButton;
     @FXML
     private Button infoButton;
     // ================= ICONS =================
     @FXML
     private ImageView settingsIcon;
-    @FXML
-    private ImageView callIcon;
-    @FXML
-    private ImageView videoIcon;
+//    @FXML
+//    private ImageView callIcon;
+//    @FXML
+//    private ImageView videoIcon;
     @FXML
     private ImageView infoIcon;
 
@@ -124,8 +125,9 @@ public class MainController {
 
         sendButton.setOnAction(e -> sendMessage());
         settingsButton.setOnAction(e -> openSettings());
-        callButton.setOnAction(e -> initiateCall(false));
-        videoCallButton.setOnAction(e -> initiateCall(true));
+
+//        callButton.setOnAction(e -> initiateCall(false));
+//        videoCallButton.setOnAction(e -> initiateCall(true));
         infoButton.setOnAction(e -> showConversationInfo());
 
         searchField.textProperty().addListener((o, a, b) -> filterConversations(b));
@@ -341,14 +343,18 @@ public class MainController {
         ImageView img = new ImageView();
         img.setFitWidth(160);
         img.setPreserveRatio(true);
+        img.setCursor(Cursor.HAND);
 
-        try {
-            File imgFile = new File(msg.getFileName());
-            if (imgFile.exists()) {
-                img.setImage(new Image(imgFile.toURI().toString()));
+        // ===== LOAD IMAGE LOCAL =====
+        if (msg.getFileName() != null) {
+            File f = new File(msg.getFileName());
+            if (f.exists()) {
+                Image image = new Image(f.toURI().toString());
+                img.setImage(image);
+
+                // 🔥 CLICK → OPEN IMAGE VIEWER
+                img.setOnMouseClicked(e -> openImageViewer(image));
             }
-        } catch (Exception e) {
-            e.printStackTrace();
         }
 
         Label time = new Label(msg.getTimestamp());
@@ -356,11 +362,88 @@ public class MainController {
 
         box.getChildren().addAll(img, time);
 
+        attachContextMenu(box, msg, mine);
+
         HBox wrap = new HBox(box);
         wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
         wrap.setPadding(new Insets(4));
 
         chatMessagesArea.getChildren().add(wrap);
+    }
+
+    private void openImageViewer(Image image) {
+
+        Stage stage = new Stage();
+        stage.initOwner(chatMessagesArea.getScene().getWindow());
+        stage.initModality(Modality.APPLICATION_MODAL);
+        stage.setTitle("Image Viewer");
+
+        // ===== IMAGE VIEW =====
+        ImageView imageView = new ImageView(image);
+        imageView.setPreserveRatio(true);
+        imageView.setSmooth(true);
+
+        // ===== ZOOM =====
+        final double[] scale = {1.0};
+
+        imageView.setOnScroll(e -> {
+            if (e.getDeltaY() > 0) {
+                scale[0] *= 1.1;
+            } else {
+                scale[0] /= 1.1;
+            }
+            imageView.setScaleX(scale[0]);
+            imageView.setScaleY(scale[0]);
+        });
+
+        // ===== CENTER =====
+        StackPane imagePane = new StackPane(imageView);
+        imagePane.setStyle("-fx-background-color: black;");
+        imagePane.setPadding(new Insets(20));
+
+        // ===== CLOSE BUTTON =====
+        Button closeBtn = new Button("✕");
+        closeBtn.setStyle("""
+        -fx-background-color: rgba(0,0,0,0.6);
+        -fx-text-fill: white;
+        -fx-font-size: 16;
+        -fx-background-radius: 20;
+    """);
+        closeBtn.setOnAction(e -> stage.close());
+
+        StackPane.setAlignment(closeBtn, Pos.TOP_RIGHT);
+        StackPane.setMargin(closeBtn, new Insets(10));
+
+        StackPane root = new StackPane(imagePane, closeBtn);
+
+        Scene scene = new Scene(root, 800, 600);
+        stage.setScene(scene);
+
+        stage.show();
+    }
+
+    private void attachContextMenu(Node node, Message msg, boolean mine) {
+
+        if (msg.isRecalled()) return;
+
+        ContextMenu menu = new ContextMenu();
+
+        MenuItem reply = new MenuItem("Trả lời");
+        reply.setOnAction(e -> {
+            replyTarget = msg;
+            chatHeaderStatus.setText("Replying...");
+        });
+        menu.getItems().add(reply);
+
+        if (mine) {
+            MenuItem recall = new MenuItem("Thu hồi");
+            recall.setOnAction(e -> recallMessage(msg));
+            menu.getItems().add(recall);
+        }
+
+        node.setOnContextMenuRequested((ContextMenuEvent e) -> {
+            menu.show(node, e.getScreenX(), e.getScreenY());
+        });
     }
 
     // ================= EMOJI =================
@@ -547,8 +630,8 @@ public class MainController {
 
     private void loadIcons() {
         safeSet(settingsIcon, "setting.png");
-        safeSet(callIcon, "phone.png");
-        safeSet(videoIcon, "video.png");
+//        safeSet(callIcon, "phone.png");
+//        safeSet(videoIcon, "video.png");
         safeSet(infoIcon, "info.png");
         safeSet(attachIcon, "attach.png");
         safeSet(imageIcon, "image.png");
@@ -849,10 +932,10 @@ public class MainController {
 
     // ================= DISPLAY =================
     private void displayMessage(Message msg, boolean mine) {
-// ================= RECALL =================
-        if (msg.isRecalled()) {
 
-            Label recalled = new Label("Tin nhắn đã được thu hồi");
+        // ================= RECALL (ÁP DỤNG CHO MỌI TYPE) =================
+        if (msg.isRecalled()) {
+            Label recalled = new Label("🚫 Tin nhắn đã được thu hồi");
             recalled.setStyle("-fx-font-style: italic; -fx-text-fill:#888;");
 
             HBox wrap = new HBox(recalled);
@@ -863,28 +946,27 @@ public class MainController {
             return;
         }
 
-        // ===== FILE =====
-        if (msg.getType() == Message.Type.FILE_META) {
-            displayFileMessage(msg, mine);
-            return;
-        }
-
-        // ===== IMAGE =====
+        // ================= IMAGE =================
         if (msg.getType() == Message.Type.IMAGE) {
             displayImageMessage(msg, mine);
             return;
         }
 
-        VBox bubble = new VBox(2);
+        // ================= FILE =================
+        if (msg.getType() == Message.Type.FILE_META) {
+            displayFileMessage(msg, mine);
+            return;
+        }
 
+        VBox bubble = new VBox(2);
         String content = safe(msg.getContent());
 
-        // ================= EMOJI (XỬ LÝ TRƯỚC) =================
+        // ================= EMOJI =================
         if (content.startsWith(":") && content.endsWith(":")) {
 
             String file = content.substring(1, content.length() - 1);
-            InputStream is = getClass()
-                    .getResourceAsStream("/com/p2p/view/emoji/" + file);
+            InputStream is =
+                    getClass().getResourceAsStream("/com/p2p/view/emoji/" + file);
 
             if (is != null) {
                 ImageView emoji = new ImageView(new Image(is));
@@ -901,16 +983,14 @@ public class MainController {
                 wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
                 wrap.setPadding(new Insets(4));
 
+                attachContextMenu(bubble, msg, mine);
                 chatMessagesArea.getChildren().add(wrap);
                 return;
             }
         }
 
-        // ================= TEXT BÌNH THƯỜNG =================
-        Label text = new Label(
-                mine ? content : msg.getFromName() + ": " + content
-        );
-
+        // ================= TEXT =================
+        Label text = new Label(mine ? content : msg.getFromName() + ": " + content);
         text.setWrapText(true);
         text.setStyle("""
         -fx-background-color: %s;
@@ -935,35 +1015,13 @@ public class MainController {
             bubble.getChildren().add(status);
         }
 
+        attachContextMenu(bubble, msg, mine);
+
         HBox wrap = new HBox(bubble);
         wrap.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
         wrap.setPadding(new Insets(4));
 
         chatMessagesArea.getChildren().add(wrap);
-
-        // ================= CONTEXT MENU (KHÔNG CHO MESSAGE ĐÃ THU HỒI) =================
-        boolean recalled = msg.isRecalled();
-
-        if (!recalled) {
-            ContextMenu menu = new ContextMenu();
-
-            MenuItem reply = new MenuItem("Trả lời");
-            reply.setOnAction(e -> {
-                replyTarget = msg;
-                chatHeaderStatus.setText("Replying to: " + content);
-            });
-            menu.getItems().add(reply);
-
-            if (mine) {
-                MenuItem recall = new MenuItem("Thu hồi");
-                recall.setOnAction(e -> recallMessage(msg));
-                menu.getItems().add(recall);
-            }
-
-            bubble.setOnContextMenuRequested(e ->
-                    menu.show(bubble, e.getScreenX(), e.getScreenY())
-            );
-        }
     }
 
     private String safe(String s) {
@@ -980,7 +1038,14 @@ public class MainController {
 
         recall.setReplyToMessageId(msg.getId());
         recall.setGroupId(msg.getGroupId());
-        recall.setTarget(msg.getTarget());
+        if (msg.getGroupId() == null) {
+            recall.setTarget(
+                    msg.getFrom().equals(localPeer.getId())
+                            ? selectedConversation.getId()
+                            : msg.getFrom()
+            );
+        }
+
 
         // ===== SEND =====
         if (msg.getGroupId() != null) {
@@ -1008,6 +1073,12 @@ public class MainController {
 
         switch (msg.getType()) {
 
+            case IMAGE -> handleFileMeta(msg); // 🔥 BẮT BUỘC
+
+            case FILE_META -> handleFileMeta(msg);
+
+            case RECALL -> handleRecall(msg);
+
             case FRIEND_REQUEST -> handleFriendRequest(msg);
             case FRIEND_ACCEPT -> handleFriendAccept(msg);
             case UNFRIEND -> handleUnfriend(msg);
@@ -1017,18 +1088,23 @@ public class MainController {
             case GROUP_DELETE -> handleGroupDelete(msg);
 
             case READ_RECEIPT -> handleReadReceipt(msg);
-            case FILE_META -> handleFileMeta(msg);
-
-            case RECALL -> handleRecall(msg);
-
         }
     }
 
     private void handleRecall(Message recall) {
 
-        Conversation c = recall.getGroupId() != null
-                ? conversations.get(recall.getGroupId())
-                : conversations.get(recall.getFrom());
+        Conversation c;
+
+        if (recall.getGroupId() != null) {
+            c = conversations.get(recall.getGroupId());
+        } else {
+            // 🔥 PRIVATE CHAT → lấy theo peer còn lại
+            String peerId = recall.getFrom().equals(localPeer.getId())
+                    ? recall.getTarget()
+                    : recall.getFrom();
+
+            c = conversations.get(peerId);
+        }
 
         if (c == null) return;
 
