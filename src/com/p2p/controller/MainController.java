@@ -21,6 +21,7 @@ import javafx.scene.layout.*;
 import javafx.scene.media.Media;
 import javafx.scene.media.MediaPlayer;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.stage.Modality;
@@ -1141,11 +1142,23 @@ private void sendForwardMessage(Message original, Peer target) {
         conversationListView.refresh();
 
         chatHeaderName.setText(c.getName());
-        chatHeaderStatus.setText(c.isGroup() ? "Group chat" : "Active");
+
+        // ===== SET STATUS ĐÚNG =====
+        if (c.isGroup()) {
+            chatHeaderStatus.setText("Group chat");
+        } else {
+            boolean online = isPeerOnline(c.getId());
+            chatHeaderStatus.setText(online ? "Active" : "Offline");
+        }
 
         chatMessagesArea.getChildren().clear();
         c.getMessages().forEach(m ->
                 displayMessage(m, m.getFrom().equals(localPeer.getId())));
+    }
+
+    private boolean isPeerOnline(String peerId) {
+        return discoveryService.getPeers().stream()
+                .anyMatch(p -> p.getId().equals(peerId));
     }
 
     // ================= SEND =================
@@ -2046,17 +2059,108 @@ private void sendForwardMessage(Message original, Peer target) {
             super.updateItem(c, empty);
 
             if (empty || c == null) {
-                setText(null);
+                setGraphic(null);
                 setContextMenu(null);
                 return;
             }
 
-            setText(c.getName());
+            /* ========== AVATAR ========== */
+            Circle avatarCircle = new Circle(22);
+            avatarCircle.setFill(Color.web("#6f6fdc"));
 
+            String firstChar = c.getName().substring(0, 1).toUpperCase();
+            Label avatarText = new Label(firstChar);
+            avatarText.setStyle("""
+            -fx-text-fill: white;
+            -fx-font-size: 16;
+            -fx-font-weight: bold;
+        """);
+
+            StackPane avatar = new StackPane(avatarCircle, avatarText);
+            avatar.setMinSize(44, 44);
+
+            /* ========== ONLINE DOT (CHỈ KHI ONLINE & PRIVATE) ========== */
+            boolean online = !c.isGroup() && isPeerOnline(c.getId());
+            Circle onlineDot = new Circle(5, Color.web("#31a24c"));
+            StackPane.setAlignment(onlineDot, Pos.BOTTOM_RIGHT);
+            StackPane.setMargin(onlineDot, new Insets(0, 3, 3, 0));
+
+            StackPane avatarWrap = new StackPane(avatar);
+            if (online) {
+                avatarWrap.getChildren().add(onlineDot);
+            }
+
+            /* ========== NAME + LAST MESSAGE ========== */
+            Label name = new Label(c.getName());
+
+            String lastMsgText = c.getMessages().isEmpty()
+                    ? ""
+                    : c.getMessages()
+                    .get(c.getMessages().size() - 1)
+                    .getContent();
+
+            Label lastMsg = new Label(lastMsgText);
+            lastMsg.setMaxWidth(220);
+            lastMsg.setEllipsisString("...");
+            lastMsg.setWrapText(false);
+
+            /* ===== STYLE THEO SELECT ===== */
+            if (isSelected()) {
+                name.setStyle("""
+                -fx-font-size: 14;
+                -fx-font-weight: bold;
+                -fx-text-fill: black;
+            """);
+
+                lastMsg.setStyle("""
+                -fx-text-fill: #050505;
+                -fx-font-size: 12;
+            """);
+            } else {
+                name.setStyle("""
+                -fx-font-size: 14;
+                -fx-font-weight: bold;
+                -fx-text-fill: #050505;
+            """);
+
+                lastMsg.setStyle("""
+                -fx-text-fill: #65676b;
+                -fx-font-size: 12;
+            """);
+            }
+
+            VBox textBox = new VBox(4, name, lastMsg);
+
+            /* ========== ROOT LAYOUT ========== */
+            HBox root = new HBox(12, avatarWrap, textBox);
+            root.setAlignment(Pos.CENTER_LEFT);
+            root.setPadding(new Insets(10, 14, 10, 14));
+
+            /* ========== BACKGROUND SELECT / HOVER ========== */
+            if (isSelected()) {
+                root.setStyle("-fx-background-color:#e7f3ff;");
+            } else {
+                root.setStyle("-fx-background-color: transparent;");
+            }
+
+            root.setOnMouseEntered(e -> {
+                if (!isSelected()) {
+                    root.setStyle("-fx-background-color:#f2f3f5;");
+                }
+            });
+
+            root.setOnMouseExited(e -> {
+                if (!isSelected()) {
+                    root.setStyle("-fx-background-color: transparent;");
+                }
+            });
+
+            setGraphic(root);
+
+            /* ========== CONTEXT MENU ========== */
             ContextMenu menu = new ContextMenu();
 
             if (c.isGroup()) {
-                // ===== GROUP =====
                 MenuItem leaveGroup = new MenuItem("Leave group");
                 leaveGroup.setOnAction(e -> leaveGroupUI(c));
 
@@ -2064,12 +2168,9 @@ private void sendForwardMessage(Message original, Peer target) {
                 deleteGroup.setOnAction(e -> deleteGroupUI(c));
 
                 menu.getItems().addAll(leaveGroup, deleteGroup);
-
             } else {
-                // ===== PRIVATE =====
                 MenuItem unfriend = new MenuItem("Unfriend");
                 unfriend.setOnAction(e -> unfriendUI(c));
-
                 menu.getItems().add(unfriend);
             }
 
