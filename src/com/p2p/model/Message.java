@@ -153,6 +153,18 @@ public class Message {
     public void setGroupName(String groupName) {
         this.groupName = groupName;
     }
+    public static Message groupAddMember(
+            Peer from,
+            String groupId,
+            String groupName,
+            String addedMemberId
+    ) {
+        Message m = new Message(Type.GROUP_ADD_MEMBER, from.getId(), from.getName());
+        m.groupId = groupId;
+        m.groupName = groupName;
+        m.content = addedMemberId; // dùng content để truyền memberId
+        return m;
+    }
 
     // ================= CONSTRUCTOR =================
     public Message() {

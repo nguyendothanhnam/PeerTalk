@@ -755,6 +755,49 @@ private void sendForwardMessage(Message original, Peer target) {
         showNotification("Group Created", g.getName());
     }
 
+    private void showGroupMembers(Group g) {
+
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.setTitle("Group members");
+
+        ButtonType close = new ButtonType("Close", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().add(close);
+
+        VBox root = new VBox(10);
+        root.setPadding(new Insets(10));
+
+        Label title = new Label("Members of " + g.getName());
+        title.setFont(Font.font(16));
+        root.getChildren().add(title);
+
+        ListView<Peer> list = new ListView<>();
+
+        List<Peer> members = g.getMembers().stream()
+                .map(this::findPeerById)
+                .filter(Objects::nonNull)
+                .toList();
+
+        list.getItems().addAll(members);
+
+        list.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(Peer p, boolean empty) {
+                super.updateItem(p, empty);
+                if (empty || p == null) {
+                    setText(null);
+                } else {
+                    setText(p.getName()
+                            + (p.getId().equals(g.getOwnerId()) ? " (Owner)" : ""));
+                }
+            }
+        });
+
+        root.getChildren().add(list);
+
+        dialog.getDialogPane().setContent(root);
+        dialog.showAndWait();
+    }
+
     // ================= ICON LOADER =================
     private void safeSet(ImageView iv, String name) {
         if (iv != null) iv.setImage(loadIcon(name));
@@ -1239,7 +1282,7 @@ private void sendForwardMessage(Message original, Peer target) {
 
         switch (msg.getType()) {
 
-            case IMAGE -> handleFileMeta(msg); // 🔥 BẮT BUỘC
+            case IMAGE -> handleFileMeta(msg);
 
             case FILE_META -> handleFileMeta(msg);
 
@@ -1263,15 +1306,25 @@ private void sendForwardMessage(Message original, Peer target) {
 
         Group g = GroupDAO.loadGroups(localPeer.getId())
                 .get(msg.getGroupId());
-
         if (g == null) return;
 
-        Conversation c = new Conversation(g);
-        conversations.put(g.getId(), c);
-        conversationListView.getItems().add(c);
+        String newMemberId = msg.getContent();
+        if (!g.getMembers().contains(newMemberId)) {
+            g.getMembers().add(newMemberId);
+            GroupDAO.saveMember(g.getId(), newMemberId);
+        }
+
+        conversations.computeIfAbsent(
+                g.getId(),
+                id -> {
+                    Conversation c = new Conversation(g);
+                    conversationListView.getItems().add(c);
+                    return c;
+                }
+        );
 
         showNotification("Group",
-                "Bạn được thêm vào nhóm " + g.getName());
+                "Nhóm " + g.getName() + " có thành viên mới");
     }
 
     private void handleRecall(Message recall) {
@@ -1578,16 +1631,6 @@ private void sendForwardMessage(Message original, Peer target) {
     @FXML
     private void showConversationInfo() {
         if (selectedConversation == null) return;
-        if (selectedConversation.isGroup()) {
-            ButtonType addMember = new ButtonType("➕ Add member");
-            a.getButtonTypes().add(0, addMember);
-
-            a.showAndWait().ifPresent(bt -> {
-                if (bt == addMember) {
-                    openAddMemberDialog(selectedConversation.getGroup());
-                }
-            });
-        }
 
         Alert a = new Alert(Alert.AlertType.CONFIRMATION);
         a.setHeaderText(selectedConversation.getName());
@@ -1597,12 +1640,27 @@ private void sendForwardMessage(Message original, Peer target) {
                 ? new ButtonType("Leave Group")
                 : new ButtonType("Unfriend");
 
-        a.getButtonTypes().setAll(action, close);
+        // 🔥 GROUP → thêm Add member
+        if (selectedConversation.isGroup()) {
+            ButtonType addMember = new ButtonType("➕ Add member");
+            a.getButtonTypes().add(addMember);
+        }
+        if (selectedConversation.isGroup()) {
+            ButtonType members = new ButtonType("👥 Members");
+            a.getButtonTypes().add(members);
+        }
+
+        a.getButtonTypes().addAll(action, close);
 
         a.showAndWait().ifPresent(bt -> {
-            if (bt == action) {
+            if (bt.getText().contains("Add member")) {
+                openAddMemberDialog(selectedConversation.getGroup());
+            } else if (bt == action) {
                 if (selectedConversation.isGroup()) leaveGroup();
                 else unfriend();
+            }
+            if (bt.getText().contains("Members")) {
+                showGroupMembers(selectedConversation.getGroup());
             }
         });
     }
@@ -1718,17 +1776,17 @@ private void sendForwardMessage(Message original, Peer target) {
 
             if (c.isGroup()) {
                 // ===== GROUP =====
-                MenuItem leaveGroup = new MenuItem("🚪 Leave group");
+                MenuItem leaveGroup = new MenuItem("Leave group");
                 leaveGroup.setOnAction(e -> leaveGroupUI(c));
 
-                MenuItem deleteGroup = new MenuItem("🗑️ Delete group");
+                MenuItem deleteGroup = new MenuItem("Delete group");
                 deleteGroup.setOnAction(e -> deleteGroupUI(c));
 
                 menu.getItems().addAll(leaveGroup, deleteGroup);
 
             } else {
                 // ===== PRIVATE =====
-                MenuItem unfriend = new MenuItem("❌ Unfriend");
+                MenuItem unfriend = new MenuItem("Unfriend");
                 unfriend.setOnAction(e -> unfriendUI(c));
 
                 menu.getItems().add(unfriend);
