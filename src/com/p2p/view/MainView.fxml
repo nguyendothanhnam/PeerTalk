@@ -158,6 +158,12 @@
                         </graphic>
                     </Button>
 
+                    <ImageView fx:id="voiceIcon"
+                                       fitWidth="24"
+                                       fitHeight="24"
+                                       pickOnBounds="true"
+                                       preserveRatio="true"/>
+
                     <Button onAction="#openEmojiPicker">
                         <graphic>
                             <ImageView fx:id="emojiIcon"

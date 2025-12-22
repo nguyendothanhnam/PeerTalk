@@ -4,6 +4,10 @@ public class UserSettings {
 
     private String displayName;
     private String username;
+    private String avatarPath;
+
+    public String getAvatarPath() { return avatarPath; }
+    public void setAvatarPath(String p) { avatarPath = p; }
 
     public String getDisplayName() {
         return displayName;

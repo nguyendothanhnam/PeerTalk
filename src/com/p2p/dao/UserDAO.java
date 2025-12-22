@@ -76,4 +76,21 @@ public class UserDAO {
         }
         return peerId; // fallback
     }
+    // ================= UPDATE USERNAME =================
+    public static void updateUsername(String peerId, String newUsername) {
+
+        String sql = "UPDATE users SET username=? WHERE peer_id=?";
+
+        try (Connection c = Database.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+
+            ps.setString(1, newUsername);
+            ps.setString(2, peerId);
+            ps.executeUpdate();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
 }

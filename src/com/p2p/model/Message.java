@@ -170,7 +170,7 @@ public class Message {
     public Message() {
         this.id = UUID.randomUUID().toString();
         this.timestamp = LocalDateTime.now()
-                .format(DateTimeFormatter.ofPattern("HH:mm dd/MM"));
+                .format(DateTimeFormatter.ofPattern("HH:mm dd/MM/YYYY"));
         this.status = Status.SENT;
     }
 
