@@ -63,6 +63,44 @@ public class PeerDiscoveryService {
         startHeartbeat();
         startPeerCleanup();
     }
+//    public void start() throws Exception {
+//        if (running) return;
+//        running = true;
+//
+//        group = InetAddress.getByName(MULTICAST_GROUP);
+//
+//        NetworkInterface lanInterface = null;
+//
+//        for (NetworkInterface ni : java.util.Collections.list(
+//                NetworkInterface.getNetworkInterfaces())) {
+//
+//            if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+//
+//            lanInterface = ni;
+//            break;
+//        }
+//
+//        if (lanInterface == null) {
+//            throw new RuntimeException("❌ No suitable LAN network interface found");
+//        }
+//
+//        socket = new MulticastSocket(MULTICAST_PORT);
+//        socket.setReuseAddress(true);
+//        socket.setTimeToLive(1);
+//
+//        socket.joinGroup(
+//                new InetSocketAddress(group, MULTICAST_PORT),
+//                lanInterface
+//        );
+//
+//        System.out.println("✅ Peer Discovery started on interface: "
+//                + lanInterface.getDisplayName()
+//                + " (" + lanInterface.getName() + ")");
+//
+//        startListening();
+//        startHeartbeat();
+//        startPeerCleanup();
+//    }
 
     // ================= HEARTBEAT =================
     private void startHeartbeat() {
@@ -105,7 +143,9 @@ public class PeerDiscoveryService {
                 try {
                     DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
                     socket.receive(packet);
-
+//                    if (packet.getAddress().equals(localPeer.getAddress())) {
+//                        continue;
+//                    }
                     String json = new String(
                             packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8
                     );

@@ -145,6 +145,17 @@ public class Message {
     public String getFileType() {
         return fileType;
     }
+    // ===== LOCAL FILE PATH =====
+    private String localFilePath;
+
+    public String getLocalFilePath() {
+        return localFilePath;
+    }
+
+    public void setLocalFilePath(String localFilePath) {
+        this.localFilePath = localFilePath;
+    }
+
     // ================= GROUP SETTERS =================
     public void setGroupId(String groupId) {
         this.groupId = groupId;

@@ -350,7 +350,7 @@ public class MainController {
         }
 
         FileTransferService.sendFile(file, port);
-        meta.setFileName(file.getAbsolutePath());
+        meta.setLocalFilePath(file.getAbsolutePath());
 
         selectedConversation.addMessage(meta);
         displayMessage(meta, true);
@@ -1551,78 +1551,101 @@ private void sendForwardMessage(Message original, Peer target) {
             );
         }
 
-        // ===== AUTO RECEIVE IMAGE =====
-        if (msg.getType() == Message.Type.IMAGE) {
-            try {
-                File dir = new File("received_images");
-                dir.mkdirs();
-
-                File saveTo = new File(
-                        dir,
-                        msg.getId() + "_" + new File(msg.getFileName()).getName()
-                );
-
-                Peer sender = findPeerById(msg.getFrom());
-                if (sender == null || sender.getAddress() == null) return;
-
-                FileTransferService.receiveFile(
-                        saveTo,
-                        sender.getAddress().getHostAddress(),
-                        msg.getFilePort(),
-                        msg.getFileSize()
-                );
-
-                msg.setFileName(saveTo.getAbsolutePath());
-
-            } catch (Exception e) {
-                e.printStackTrace();
-                return;
-            }
-        }
-
-        // ===== AUTO RECEIVE VOICE (.wav) =====
-        if (msg.getType() == Message.Type.FILE_META
-                && msg.getFileName() != null
-                && msg.getFileName().endsWith(".wav")) {
-
-            try {
-                File dir = new File("received_voice");
-                dir.mkdirs();
-
-                File saveTo = new File(
-                        dir,
-                        msg.getId() + "_" + new File(msg.getFileName()).getName()
-                );
-
-                Peer sender = findPeerById(msg.getFrom());
-                if (sender == null || sender.getAddress() == null) return;
-
-                FileTransferService.receiveFile(
-                        saveTo,
-                        sender.getAddress().getHostAddress(),
-                        msg.getFilePort(),
-                        msg.getFileSize()
-                );
-
-                // 🔥 CỰC KỲ QUAN TRỌNG
-                msg.setFileName(saveTo.getAbsolutePath());
-
-            } catch (Exception e) {
-                e.printStackTrace();
-                return;
-            }
-        }
-
-        // ===== ADD MESSAGE (SAU KHI FILE ĐÃ SẴN SÀNG) =====
+        // ===== 1️⃣ HIỂN THỊ NGAY (PLACEHOLDER) =====
         c.addMessage(msg);
 
-        // ===== HIỂN THỊ =====
         boolean mine = msg.getFrom().equals(localPeer.getId());
-        displayMessage(msg, mine);
+        displayMessage(msg, mine);   // 🔥 hiện ngay, chưa cần file
 
         conversationListView.refresh();
-    }
 
+        // ===== 2️⃣ NHẬN FILE Ở THREAD RIÊNG =====
+        new Thread(() -> {
+
+            try {
+                Peer sender = findPeerById(msg.getFrom());
+                if (sender == null || sender.getAddress() == null) return;
+
+                // ===== IMAGE =====
+                if (msg.getType() == Message.Type.IMAGE) {
+
+                    File dir = new File("received_images");
+                    dir.mkdirs();
+
+                    File saveTo = new File(
+                            dir,
+                            msg.getId() + "_" + new File(msg.getFileName()).getName()
+                    );
+
+                    FileTransferService.receiveFile(
+                            saveTo,
+                            sender.getAddress().getHostAddress(),
+                            msg.getFilePort(),
+                            msg.getFileSize()
+                    );
+
+                    Platform.runLater(() -> {
+                        msg.setFileName(saveTo.getAbsolutePath());
+                        refreshChat();   // 🔥 cập nhật ảnh thật
+                    });
+                }
+
+                // ===== VOICE (.wav) =====
+                else if (msg.getType() == Message.Type.FILE_META
+                        && msg.getFileName() != null
+                        && msg.getFileName().endsWith(".wav")) {
+
+                    File dir = new File("received_voice");
+                    dir.mkdirs();
+
+                    File saveTo = new File(
+                            dir,
+                            msg.getId() + "_" + new File(msg.getFileName()).getName()
+                    );
+
+                    FileTransferService.receiveFile(
+                            saveTo,
+                            sender.getAddress().getHostAddress(),
+                            msg.getFilePort(),
+                            msg.getFileSize()
+                    );
+
+                    Platform.runLater(() -> {
+                        msg.setFileName(saveTo.getAbsolutePath());
+                        refreshChat();
+                    });
+                }
+
+                // ===== FILE KHÁC =====
+                else if (msg.getType() == Message.Type.FILE_META) {
+
+                    File dir = new File("received_files");
+                    dir.mkdirs();
+
+                    File saveTo = new File(
+                            dir,
+                            msg.getId() + "_" + new File(msg.getFileName()).getName()
+                    );
+
+                    FileTransferService.receiveFile(
+                            saveTo,
+                            sender.getAddress().getHostAddress(),
+                            msg.getFilePort(),
+                            msg.getFileSize()
+                    );
+
+                    Platform.runLater(() -> {
+                        msg.setFileName(saveTo.getAbsolutePath());
+                        refreshChat();
+                    });
+                }
+
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+
+        }).start();
+    }
 
     private void displayFileMessage(Message msg, boolean mine) {
 
@@ -1638,7 +1661,7 @@ private void sendForwardMessage(Message original, Peer target) {
         // ===== FILE NAME =====
         String fileName = recalled
                 ? "File đã bị thu hồi"
-                : "📄 " + msg.getFileName();
+                : "📄 " + new File(msg.getFileName()).getName();
 
         Label name = new Label(fileName);
         name.setStyle(mine

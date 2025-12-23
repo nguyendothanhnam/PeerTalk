@@ -120,6 +120,42 @@ public class P2PApplication extends Application {
         System.out.println("   voice  = " + peer.getVoicePort());
         System.out.println("   signal = " + peer.getSignalPort());
     }
+//    private static void attachNetworkInfo(Peer peer) throws Exception {
+//
+//        InetAddress lanIP = null;
+//
+//        for (NetworkInterface ni : java.util.Collections.list(
+//                NetworkInterface.getNetworkInterfaces())) {
+//
+//            if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+//
+//            for (InetAddress addr : java.util.Collections.list(ni.getInetAddresses())) {
+//                if (addr instanceof Inet4Address) {
+//                    lanIP = addr;
+//                    break;
+//                }
+//            }
+//
+//            if (lanIP != null) break;
+//        }
+//
+//        if (lanIP == null) {
+//            throw new RuntimeException("❌ No LAN IPv4 address found");
+//        }
+//
+//        int basePort = 52000 + new Random().nextInt(1000);
+//
+//        peer.setAddress(lanIP);
+//        peer.setTextPort(basePort);
+//        peer.setVoicePort(basePort + 1);
+//        peer.setSignalPort(basePort + 2);
+//
+//        System.out.println("🚀 LAN IP = " + lanIP.getHostAddress());
+//        System.out.println("🚀 Peer ports:");
+//        System.out.println("   text   = " + peer.getTextPort());
+//        System.out.println("   voice  = " + peer.getVoicePort());
+//        System.out.println("   signal = " + peer.getSignalPort());
+//    }
 
     // =============================
     // START SERVICES
